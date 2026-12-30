@@ -1,5 +1,7 @@
 # Swoop for Android
 
+![Views](https://komarev.com/ghpvc/?username=amshivang-swoop-android&label=Views&color=blue&style=flat)
+
 An Android app that lets you talk to Muse and have Muse operate your phone through an Accessibility Service. It connects directly to your own Muse VM as a gadget using the Muse Gadget SDK protocol (Noise XX over WebSocket).
 
 Swoop has no server of its own. Voice, screen trees, and screenshots go only to your Muse VM when you use it. Pairing credentials stay on the phone.
