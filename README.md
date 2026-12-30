@@ -98,7 +98,7 @@ Expected SHA-256 for `Swoop-Muse-Pair.exe`:
 
 ### Windows warnings when running it
 
-Because `Swoop-Muse-Pair.exe` is unsigned (same as the original `MuseEarthPair.exe`), Windows will show two standard prompts:
+Because `Swoop-Muse-Pair.exe` is unsigned, Windows will show two standard prompts:
 
 1. **Windows Defender SmartScreen (`"Windows protected your PC"`)** — click **More info**, then click **Run anyway**.
 2. **User Account Control (UAC, publisher shown as `Unknown`)** — shown during pairing so Windows allows temporarily changing your PC's Bluetooth name. Click **Yes** to continue. Bluetooth mice or headphones may disconnect for a few seconds and reconnect automatically; your original Bluetooth name is restored when pairing ends or the window closes.
