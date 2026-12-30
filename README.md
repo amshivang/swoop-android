@@ -63,12 +63,56 @@ After setup, the Home screen shows current link status, a floating avatar toggle
 
 Pick whichever method fits your setup:
 
-- **Muse Pair QR ([macOS](https://museearth.ai/download/muse-pair) or [Windows](https://museearth.ai/download/muse-pair-windows))** — download Muse Pair (`Muse-Pair-macOS.dmg` for macOS or `Muse-Pair-Windows.zip` for Windows), enter your SDK token (`mgst_...`) from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens), add the gadget in Muse, and scan the QR code. Swoop tries the Google Play Services barcode scanner first and falls back to a built-in CameraX + ZXing scanner when Play Services is unavailable. You can also pick a QR image or paste the QR JSON payload directly.
+- **Swoop Muse Pair QR ([Windows — Swoop Muse Pair](https://github.com/amshivang/swoop-android/releases/download/v1.0.0/Swoop-Muse-Pair.exe), [original Windows](https://museearth.ai/download/muse-pair-windows), or [macOS](https://museearth.ai/download/muse-pair))** — on Windows, download `Swoop-Muse-Pair.exe` from [Releases](https://github.com/amshivang/swoop-android/releases/tag/v1.0.0) (see [Swoop Muse Pair (Windows)](#swoop-muse-pair-windows) below for what it does and the SmartScreen warning). On macOS, download `Muse-Pair-macOS.dmg`. Enter your SDK token (`mgst_...`) from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens), add the gadget in Muse, and scan the QR code. Swoop tries the Google Play Services barcode scanner first and falls back to a built-in CameraX + ZXing scanner when Play Services is unavailable. You can also pick a QR image or paste the QR JSON payload directly.
 - **Mac USB relay** — connect the phone over USB and run `mac-relay/start.command` on a Mac with Bluetooth so the Mac advertises `MG-mac` on the phone's behalf.
 - **Bluetooth LE (second device)** — paste your SDK token (`mgst_...`), allow Nearby devices, and add the gadget from Muse on another phone or tablet.
 - **Pairing JSON file** — import an existing pairing JSON record directly.
 
 Treat pairing QR codes and JSON payloads as account credentials. Do not share them.
+
+## Swoop Muse Pair (Windows)
+
+`Swoop-Muse-Pair.exe` is an English, Meta-styled build of the Windows Muse Pair helper made for pairing Swoop Android over Bluetooth LE. The original `MuseEarthPair.exe` ships with a Japanese UI and a MuseEarth option; this build translates the UI to English, removes the MuseEarth option and prompt line, and keeps the pairing flow focused directly on MuseDive/Swoop.
+
+### What it does
+
+- Takes your free Muse SDK token (`mgst_...`) from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens)
+- Temporarily renames your Windows PC's Bluetooth adapter so the official Muse mobile app (iPhone / Android) can discover it as a gadget
+- Guides you step by step inside the Muse app (`Settings -> Devices -> Developer Mode -> Allow Community Devices`, then tap `Use current connection` on the Wi-Fi screen)
+- Generates a pairing QR code on your PC screen for Swoop Android to scan
+- Automatically restores your PC's original Bluetooth name when pairing finishes or when you close the window
+
+### Download
+
+Download [Swoop-Muse-Pair.exe](https://github.com/amshivang/swoop-android/releases/download/v1.0.0/Swoop-Muse-Pair.exe) from [Releases (`v1.0.0`)](https://github.com/amshivang/swoop-android/releases/tag/v1.0.0).
+
+Verify the checksum on Windows PowerShell before running:
+
+```powershell
+certutil -hashfile Swoop-Muse-Pair.exe SHA256
+```
+
+Expected SHA-256 for `Swoop-Muse-Pair.exe`:
+
+```sh
+35d2021dce0a0555062c30d26cbd584b163b4282da7efe68d4d3bc34a68bf9ec
+```
+
+### Windows warnings when running it
+
+Because `Swoop-Muse-Pair.exe` is unsigned (same as the original `MuseEarthPair.exe`), Windows will show two standard prompts:
+
+1. **Windows Defender SmartScreen (`"Windows protected your PC"`)** — click **More info**, then click **Run anyway**.
+2. **User Account Control (UAC, publisher shown as `Unknown`)** — shown during pairing so Windows allows temporarily changing your PC's Bluetooth name. Click **Yes** to continue. Bluetooth mice or headphones may disconnect for a few seconds and reconnect automatically; your original Bluetooth name is restored when pairing ends or the window closes.
+
+Only download `Swoop-Muse-Pair.exe` from this repository's official Releases page.
+
+### How to use it
+
+1. Run `Swoop-Muse-Pair.exe` (click **More info** -> **Run anyway** on SmartScreen if prompted).
+2. Click **Get SDK Token (Free)** to copy your `mgst_...` token from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens), paste it into the box, and click **Start Pairing**.
+3. Follow the on-screen steps in the official Muse app on your phone (choose **Use current connection** on the Wi-Fi screen).
+4. Once the QR code appears, scan it inside Swoop Android.
 
 ## Build from source
 
