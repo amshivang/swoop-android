@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_wordmark" translatable="false">Swoop</string>
+    <string name="home_phase_ready">Ready to talk</string>
+    <string name="home_phase_setup">Set up Swoop</string>
+    <string name="home_phase_off">Link is off</string>
+    <string name="home_phase_paused">Access paused</string>
+    <string name="home_phase_working">Muse is working</string>
+    <string name="home_send">Send</string>
+    <string name="home_start">Prepare and wait</string>
+    <string name="avatar_show">Show the avatar</string>
+    <string name="avatar_hide">Put the avatar away</string>
+
+    <string name="home_badge_ready">Ready</string>
+    <string name="home_badge_talking">Active</string>
+    <string name="home_badge_working">Working</string>
+    <string name="home_badge_paused">Paused</string>
+    <string name="home_badge_setup">Setup needed</string>
+    <string name="home_badge_pairing">Pair again</string>
+    <string name="home_badge_offline">Offline</string>
+    <string name="home_badge_connecting">Connecting</string>
+
+    <string name="home_banner_paused">Access paused — Swoop will not read or act until resumed.</string>
+    <string name="home_banner_setup">Optional setup remaining (%1$d) for smoother control.</string>
+    <string name="home_banner_essentials">Finish essential setup before Muse can use this phone.</string>
+
+    <string name="home_card_avatar_title">Floating avatar</string>
+    <string name="home_card_diag_title">Diagnostics &amp; Privacy</string>
+    <string name="home_card_diag_body">Capability self-test, command trace, and blocked apps</string>
+    <string name="home_card_link_title">Link</string>
+    <string name="home_card_link_running">Connected</string>
+    <string name="home_card_link_stopped">Stopped</string>
+    <string name="home_transcript_title">Last conversation</string>
+</resources>

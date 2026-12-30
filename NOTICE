@@ -1,0 +1,9 @@
+Swoop for Android
+Copyright 2026 Shivang Shukla (amshivang)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software translated and modified from the Muse Gadget SDK
+(https://github.com/facebookincubator/muse-gadget-sdk, commit 6a1630e),
+Copyright (c) Meta Platforms, Inc. and affiliates,
+licensed under the Apache License, Version 2.0, modified for Swoop for Android.

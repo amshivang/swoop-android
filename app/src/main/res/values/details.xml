@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="details_link">Connection</string>
+    <string name="details_last_turn">Last conversation</string>
+    <string name="details_confirm_forget">Forget this pairing? You will need to pair again to reconnect.</string>
+    <string name="details_keep">Keep pairing</string>
+
+    <string name="details_tab_overview">Overview</string>
+    <string name="details_tab_diagnostics">Diagnostics</string>
+    <string name="details_tab_privacy">Privacy</string>
+
+    <string name="details_speak_replies">Speak replies aloud</string>
+    <string name="details_speak_replies_body">Read Muse\'s replies out loud after each voice turn</string>
+    <string name="details_floating_avatar">Floating avatar</string>
+    <string name="details_new_chat">Start a new voice chat</string>
+    <string name="details_new_chat_done">Started a fresh voice conversation</string>
+
+    <string name="diag_capabilities_title">Device capabilities</string>
+    <string name="diag_cap_a11y">Accessibility</string>
+    <string name="diag_cap_screenshots">Screenshots</string>
+    <string name="diag_cap_ime">IME typing</string>
+    <string name="diag_cap_avatar">Avatar engine</string>
+    <string name="diag_cap_display">Display metrics</string>
+    <string name="diag_cap_ready">Ready</string>
+    <string name="diag_cap_unavailable">Unavailable</string>
+    <string name="diag_cap_api_need">Needs Android %1$d+</string>
+    <string name="diag_cap_pure_kotlin" translatable="false">Pure Kotlin (64×64)</string>
+    <string name="diag_cap_display_value" translatable="false">%1$d × %2$d dp (%3$.2fx)</string>
+
+    <string name="diag_selftest_title">Interactive tap &amp; type self-test</string>
+    <string name="diag_selftest_body">Ask Muse to tap the test button or type into the field below to verify accessibility control.</string>
+    <string name="diag_selftest_button">Test tap (%1$d)</string>
+    <string name="diag_selftest_reset">Reset</string>
+    <string name="diag_selftest_input_label">Test input field</string>
+    <string name="diag_selftest_input_hint">Type or ask Muse to enter text…</string>
+
+    <string name="details_search_apps">Search apps</string>
+    <string name="details_search_empty">No matching apps found</string>
+    <string name="details_loading_apps">Loading installed apps…</string>
+    <string name="details_footer" translatable="false">Swoop Android · Shivang Shukla (amshivang)</string>
+</resources>

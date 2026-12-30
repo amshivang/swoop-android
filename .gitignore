@@ -1,0 +1,20 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+*.keystore
+*.jks
+*.apk
+*.aab
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+keystore.properties
+# Pairing files carry Muse tokens: never commit one.
+*muse-pairing*.json
