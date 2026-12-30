@@ -73,9 +73,13 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
                 cancelRechecks()
                 cancelRetry()
                 screen.value = false
+                Log.i(TAG, "broadcast SCREEN_OFF")
+                hide()
                 return
             }
-            screen.value = isScreenAwake()
+            val awakeNow = isScreenAwake()
+            screen.value = awakeNow
+            Log.i(TAG, "broadcast ${intent.action} awake=$awakeNow")
             if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_USER_PRESENT) {
                 resetRetry()
                 scheduleRechecks()
@@ -156,7 +160,9 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
             addAction(Intent.ACTION_USER_PRESENT)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            service.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            // ACTION_USER_PRESENT comes from SystemUI and Android 14/15 may drop/defer it on NOT_EXPORTED receivers.
+            // onReceive reads live PowerManager/KeyguardManager state and never trusts intent extras.
+            service.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         } else {
             service.registerReceiver(receiver, filter)
         }
@@ -174,10 +180,11 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
             VisualState(resident, phase, working, level, size)
         }
         scope.launch {
-            combine(allowed, screen, visual) { ok, awake, v ->
+            combine(allowed, screen, visual) { ok, _, v ->
+                val awakeNow = isScreenAwake()
                 if (ok && !lastOk) resetRetry()
                 lastOk = ok
-                update(ok && awake, v.resident, v.phase, v.working, v.level, v.size)
+                update(ok && awakeNow, v.resident, v.phase, v.working, v.level, v.size)
             }.collect()
         }
     }
@@ -253,7 +260,7 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
         val active = phase != TalkPhase.IDLE
         if (!resident && tucked) setTucked(false)
         if (!active || resident) suppressed = false
-        val gateKey = "allowed=$allowed ok=$lastOk awake=${screen.value} agreed=${app.prefs.agreed.value} " +
+        val gateKey = "allowed=$allowed ok=$lastOk awake=${isScreenAwake()} screenFlow=${screen.value} agreed=${app.prefs.agreed.value} " +
             "paired=${app.pairing.paired.value} running=${MuseLinkService.running.value} " +
             "front=${app.status.appInFront.value} paused=${app.prefs.policy.value.paused} " +
             "resident=$resident active=$active suppressed=$suppressed attached=${parent != null} size=$avatarSize"

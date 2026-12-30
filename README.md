@@ -35,7 +35,7 @@ sha256sum -c SHA256SUMS.txt
 Expected SHA-256 for `swoop-android-v1.1.0.apk`:
 
 ```sh
-fc0ab234e7c2289dc4772d59162aec9d48dd347f2ee9081bdfe1f0f25331aa88
+e30b8f97ce8fd1a8831f177f3080c4fc638ae41b87184fe55d0effde442d30f1
 ```
 
 Install over ADB if you prefer (future APKs signed with the same key update in place without losing pairing or settings):
