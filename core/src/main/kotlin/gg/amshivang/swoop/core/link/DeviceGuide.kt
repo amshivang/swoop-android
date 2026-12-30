@@ -22,7 +22,7 @@ object DeviceGuide {
 
         ## Notes
         - Coordinates are dp (density-independent pixels) with origin `(0, 0)` at the top-left of the whole screen, status bar included (typically about `411 x 914`).
-        - Text entries may carry `editable`, `focused`, `checked`, `selected`, `hint` (a field's placeholder) and `password` (a password field: its content is never read, but you may type into it when the user asks).
+        - Text entries may carry `editable`, `focused`, `checked`, `selected`, `clickable`, `enabled` (`false` when disabled), `hint` (a field's placeholder) and `password` (a password field: its content is never read, but you may type into it when the user asks).
         - The phone must be unlocked; Swoop cannot operate the lock screen.
         - Commands need Swoop's accessibility service to be on. Call `device.health` if an action reports not ready. The owner can pause Swoop or block apps; such commands fail with a message saying so.
         - Never assume a previous screen layout is still open; apps reopen wherever they were left.

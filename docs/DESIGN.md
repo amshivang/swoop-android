@@ -71,7 +71,7 @@ adapts Android APIs to core's interfaces.
 | `:app` | `com.android.application` (AGP built-in Kotlin) + Compose compiler | `:core`, `:avatar`, OkHttp, CameraX, ZXing, Play Services Code Scanner, Compose | Services, accessibility, audio, Bluetooth, notifications, Meta Design System UI. |
 
 Package plan (files stay around 300 lines; iOS's 1,066-line `MuseNoise.swift` becomes several files). The
-file-by-file lists, kept current, are in [core/README.md](../core/README.md) and [app/README.md](../app/README.md).
+package-level overviews, kept current, are in [core/README.md](../core/README.md) and [app/README.md](../app/README.md).
 
 `core` — `gg.amshivang.swoop.core`
 - `muse/` `MuseProto.kt` (varint and field helpers), `MuseEnvelopes.kt` (Header, ApplicationRequest/Response,
@@ -110,8 +110,8 @@ file-by-file lists, kept current, are in [core/README.md](../core/README.md) and
   `BlePairingPeripheral.kt`, `MacPairing.kt`, `MacPipe.kt`, `PairingService.kt`.
 - `cue/` `Notifications.kt` (channels), `WorkNotifier.kt`, `Tones.kt`.
 - `ui/` `MainActivity.kt`, `Onboarding.kt`, `HomeScreen.kt`, `home/HomeModel.kt`, `DetailsScreen.kt`
-  (Overview / Diagnostics / Privacy tabs), `QrPairing.kt`, `QrScanCoordinator.kt` (`ViewModel`),
-  `QrCameraScanner.kt` (CameraX + ZXing fallback), `ManualPairing.kt`, `SetupState.kt`, `Language.kt`.
+  (Settings: Setup / Overview / Privacy / Diagnostics / About tabs), `UpdateChecker.kt`, `QrPairing.kt`,
+  `QrScanCoordinator.kt` (`ViewModel`), `QrCameraScanner.kt` (CameraX + ZXing fallback), `SetupState.kt`, `Language.kt`.
 - `ui/theme/` Meta Design System tokens (`MetaPalette.kt`, `MetaType.kt`, `MetaShape.kt`, `SwoopTheme.kt`) and
   reusable Compose components (`MetaIcons.kt`, `MetaNav.kt`, `MetaComponents.kt`, `MetaCards.kt`).
 - `AppPrefs.kt` (pause, blocked apps, disclosure, `speakReplies`, `resetVoiceChat()`, "should run"),
@@ -229,7 +229,7 @@ Descriptions are rewritten for Android where the iOS text names iOS mechanics (H
 | `phone.home` (30 s) | — | `GLOBAL_ACTION_HOME`; verified when the active window belongs to the default launcher (`ACTION_MAIN`/`CATEGORY_HOME` resolve) | `outcome` (`verified`/`not_verified`), `reason` (`ok`/`homeNotReached`), + action result |
 | `phone.open` (45 s) | `name` | `AppMatcher` over launcher activities (`<queries>` for `MAIN`/`LAUNCHER`, no `QUERY_ALL_PACKAGES`): folded exact label, then package name, then unique contains; launched with `startActivity` from the accessibility service (exempt from background-launch limits); verified when a window of that package becomes active (8 s) | `opened`, `package`, `outcome`, `reason`, + action result; failure `could not open X: appNotFound` + up to 5 closest labels, or `appNotOpened` |
 | `phone.run` (120 s) | `plan` (`ADVPILOT 1` … `END`) | `PlanText.parse` ported verbatim; `PlanExecutor` ported with Android steps (6.5) | `outcome`, `reason`, `failed_step`, + action result; failure text from `RunReport.failureText` |
-| `device.health` (15 s) | — | Local state | `ready`, `platform: "android"`, `sdk_int`, `accessibility_enabled`, `screen_sharing` (= can read the screen, for iOS-trained prompts), `screenshot_supported`, `ime_access` (API 33 input method available), `muse_connected`, `screen_width`, `screen_height` |
+| `device.health` (15 s) | — | Local state | `ready`, `platform: "android"`, `sdk_int`, `accessibility_enabled`, `screen_sharing` (= can read the screen, for iOS-trained prompts), `screenshot_supported`, `ime_access` (API 33 input method available), `muse_connected`, `paused`, `screen_width`, `screen_height` |
 | `device.guide` (15 s) | — | Answered by the session | `format: "markdown"`, `guide`: Android version of `deviceGuide` (Observe → Act → Verify, dp coordinates, typing, no lock screen) |
 
 ### 6.3 `phone.type`
@@ -298,9 +298,10 @@ core's `PhoneActions` interface, so it is tested with fakes.
 ### 7.2 What it reads
 
 Only when a Muse command needs it: the windows returned by `getWindows()` (applications, system UI such as the
-notification shade, dialogs), including Swoop's own windows (as built: so Muse can see and use them, and the
-debug test target in the same package stays readable), skipping accessibility overlays and the keyboard window (reported only as
-`keyboard_visible`). Per node: `text`, else `contentDescription`; for empty editable fields the hint text
+notification shade, dialogs), skipping accessibility overlays and the keyboard window (reported only as
+`keyboard_visible`). In release builds (`!BuildConfig.DEBUG`), `MuseLinkService.ownerPolicy()` adds Swoop's own
+`packageName` to `blockedPackages` so Muse cannot alter Swoop's settings; debug builds leave it unblocked so
+the test target in the same package stays readable. Per node: `text`, else `contentDescription`; for empty editable fields the hint text
 (`hint: true`); `getBoundsInScreen` clipped to its window and the display; state flags in 6.1. Zero-size,
 invisible (`isVisibleToUser == false`) and duplicate nodes (a parent repeating its child's text over the same
 area) are dropped. At most 300 entries and 200 characters per entry, so a result stays well inside Muse's 256 KiB
@@ -322,7 +323,9 @@ control budget. Screenshots only when `phone.screen` asks for an image or `camer
 - A "Pause" switch (home screen and notification action) makes every command fail with
   `paused by the owner` without disconnecting.
 - While Muse is acting, the ongoing notification says so and offers **Stop**, which empties the command gate.
-- No analytics, crash reporting or third-party SDKs. `allowBackup="false"` and `dataExtractionRules` exclude all
+- No analytics, crash reporting, or direct third-party analytics/telemetry SDKs (`play-services-code-scanner` /
+  ML Kit transitively pulls `firebase-components` for component registration, kept under R8 full mode; no Firebase
+  Analytics, Crashlytics, or backend is used). `allowBackup="false"` and `dataExtractionRules` exclude all
   app data, so pairing tokens never reach cloud backups or device transfer.
 
 ## 8. Talking to Muse
@@ -388,7 +391,7 @@ the import screen say so.
 
 ### 10.1 QR scanning & file import
 
-- **Muse Pair QR (`QrPairing.kt`, `QrScanCoordinator.kt`, `QrCameraScanner.kt`)**: Uses Google Play Services Code
+- **Swoop Pair QR (`QrPairing.kt`, `QrScanCoordinator.kt`, `QrCameraScanner.kt`)**: Uses Google Play Services Code
   Scanner (`ModuleInstall` + `GmsBarcodeScanning`) when available. On AOSP/LineageOS GSI builds or devices where
   GMS/Play Services fails or is absent, Swoop automatically switches to an embedded **CameraX + ZXing** scanner
   (`PreviewView` + `ImageAnalysis` YUV `PlanarYUVLuminanceSource`), plus **Pick QR image** (`QrImageDecoder` via
@@ -421,6 +424,16 @@ Design adapted from the Muse Gadget SDK (`ble_setup.py` / `ble_helper.swift`); a
   (`maxSdkVersion="30"`). Advertising stops on success, cancel, or after 10 minutes.
 - A phone cannot pair with a Muse app running on itself over BLE (it cannot connect to its own advertisement), which
   is why 10.1 exists.
+
+### 10.3 Mac USB relay (`MacPairing`, `MacPipe`, `mac-relay/`)
+
+- For devices that cannot pair directly over BLE, `mac-relay/` (`start.command` + `Relay.swift`) advertises
+  `MG-mac` over macOS CoreBluetooth and forwards pairing traffic over ADB (`localabstract:gg.amshivang.swoop.setup.v1`).
+- `MacPipe` accepts only ADB shell connections (peer UID `2000`). `MacPairing` drives `core`'s `MacRelay`,
+  `PairingResponder`, and `PairingCheck`, saving only new verified pairings (`saveNew`).
+- `PairingService` (`foregroundServiceType="shortService"`) runs transiently during setup pairing (started only
+  from the visible pairing screen, bounded to 150 s before Android's 3-minute deadline) so Android does not freeze
+  network access while the owner switches to the Muse app.
 
 ## 11. Onboarding
 
@@ -457,6 +470,9 @@ One screen per step, each skippable later from Settings; progress is computed fr
   running before (stored "should run" flag), without the microphone type until the next visible start.
 - The accessibility service and the link service share one process; the dispatcher reaches the service through a
   process-wide holder that is cleared in `onUnbind`/`onDestroy`.
+- `PairingService` runs transiently during setup pairing with `foregroundServiceType="shortService"`, started from
+  the visible pairing screen and capped at 150 s (leaving margin before Android's 3-minute limit; `onTimeout` calls
+  `stopSelf()`).
 
 ## 13. SDK levels
 
@@ -485,7 +501,9 @@ One screen per step, each skippable later from Settings; progress is computed fr
 | CameraX (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`) + ZXing (`zxing:core`) | app | GMS-free QR scanner fallback (`QrCameraScanner`) and image decoder (`QrImageDecoder`) |
 | kotlin-test, JUnit Jupiter, JUnit 4, coroutines-test, Robolectric, Roborazzi | tests | Pure-JVM & Android unit/screenshot tests (`sdk=35`) |
 
-Deliberately not used: AppCompat, Hilt/Dagger, Retrofit, Room, Firebase or any analytics/crash SDK,
+Deliberately not used: AppCompat, Hilt/Dagger, Retrofit, Room, Firebase services or any analytics/crash SDK
+(`firebase-components` is pulled transitively only by `play-services-code-scanner` / ML Kit; its
+`ComponentRegistrar` constructors are kept in `app/proguard-rules.pro`),
 `androidx.security:security-crypto` (deprecated; the Keystore is used directly), standalone ML Kit OCR. Versions
 are pinned in `gradle/libs.versions.toml`; the wrapper pins Gradle 9.6.1 with its SHA-256 (AGP 9.5 needs Gradle 9.6+).
 
@@ -497,7 +515,7 @@ are pinned in `gradle/libs.versions.toml`; the wrapper pins Gradle 9.6.1 with it
     `ScreenItems`, `TextInsert` reversed selection, and `NoAndroidImportsTest`.
   - `:avatar:testDebugUnitTest`: pure-Kotlin `MusePixelEngine`, `MuseSpeakingState`, `MuseClock`, isolated
     per-renderer state, and all-mode rendering on every host JVM (0 skipped).
-  - `:app:testDebugUnitTest` (pinned to `sdk=35` via `robolectric.properties`): `#29` unit tests
+  - `:app:testDebugUnitTest` (pinned to `sdk=35` via `robolectric.properties`): 76 total tests — unit tests
     (`PairingImportTest`, `WorkNotifierTest`, `TalkSafetyTest`, `BlePairingStateTest`, `TextEntryKeysTest`,
     `AppPrefsTest`, `PaymentStopTest`, `QrImportTest`, `HomeModelTest`) plus Roborazzi Meta Design System UI tests
     (`ThemeShots`, `SetupShots`, `DetailsShots`, `HomeShots`).

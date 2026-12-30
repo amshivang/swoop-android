@@ -62,6 +62,7 @@ class MuseLinkService : Service() {
     private val linkMutex = Mutex()
     @Volatile private var linkJob: Job? = null
     private var notificationJob: Job? = null
+    private var foregrounded = false
     private val defaultNetwork = DefaultNetwork()
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -119,8 +120,10 @@ class MuseLinkService : Service() {
                 val wantMic = intent?.getBooleanExtra(EXTRA_MIC, false) == true
                 if (!promote(wantMic)) {
                     micFallback.value = wantMic
-                    stopSelf()
-                    return START_NOT_STICKY
+                    if (!foregrounded) {
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
                 }
                 app.prefs.shouldRun = true
                 followStatusInNotification()
@@ -132,6 +135,7 @@ class MuseLinkService : Service() {
     }
 
     override fun onDestroy() {
+        foregrounded = false
         instance = null
         running.value = false
         micReady.value = false
@@ -251,13 +255,16 @@ class MuseLinkService : Service() {
         return try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(Notifications.ID_LINK, notification)
+                foregrounded = true
             } else {
                 val special = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 try {
                     startForeground(Notifications.ID_LINK, notification,
                         if (micAllowed) special or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else special)
+                    foregrounded = true
                 } catch (e: SecurityException) {
                     startForeground(Notifications.ID_LINK, notification, special)
+                    foregrounded = true
                     micReady.value = false
                     if (micAllowed) micFallback.value = true
                     return true

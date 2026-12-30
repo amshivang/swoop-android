@@ -3,6 +3,8 @@
 
 package gg.amshivang.swoop.ui.theme
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -162,7 +165,7 @@ fun MetaGhostButton(
         enabled = enabled,
         background = Color.Transparent,
         pressedBackground = palette.surfaceSoft,
-        contentColor = color ?: palette.primary,
+        contentColor = color ?: if (palette.dark) palette.radioSelected else palette.primary,
         borderWidth = 0.dp,
         borderColor = Color.Transparent,
         minHeight = 44.dp,
@@ -187,6 +190,11 @@ private fun MetaPillButtonCore(
     val palette = LocalPalette.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled && MetaMotion.enabled()) MetaMotion.PRESS_SCALE else 1f,
+        animationSpec = tween(durationMillis = MetaMotion.QUICK_MS, easing = MetaMotion.SmoothOut),
+        label = "button_press",
+    )
     val fill = when {
         !enabled && borderWidth == 0.dp && background != Color.Transparent -> palette.disabledBg
         !enabled -> Color.Transparent
@@ -196,6 +204,10 @@ private fun MetaPillButtonCore(
     val fg = if (enabled) contentColor else palette.disabledText
     Row(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .defaultMinSize(minWidth = 44.dp, minHeight = minHeight)
             .clip(MetaShapes.pill)
             .background(fill, MetaShapes.pill)
@@ -259,7 +271,7 @@ fun MetaCircularIconButton(
 
 enum class BadgeTone { SUCCESS, ATTENTION, WARNING, CRITICAL, OCULUS, NEUTRAL }
 
-/** Pill badge chip (`100.dp` radius) for status and capability indicators. */
+/** Quiet borderless inline status label — replaces pill/ellipse dot badges across surfaces. */
 @Composable
 fun MetaBadgeChip(
     text: String,
@@ -269,54 +281,21 @@ fun MetaBadgeChip(
 ) {
     val palette = LocalPalette.current
     val darkSurface = onDark || palette.dark
-    val (bg, dot, fg) = when (tone) {
-        BadgeTone.SUCCESS -> Triple(
-            MetaColors.Success.copy(alpha = if (darkSurface) 0.22f else 0.14f),
-            MetaColors.Success,
-            if (darkSurface) Color(0xFF7BE894) else Color(0xFF1A6D2F),
-        )
-        BadgeTone.ATTENTION -> Triple(
-            MetaColors.Attention.copy(alpha = if (darkSurface) 0.22f else 0.16f),
-            MetaColors.Attention,
-            if (darkSurface) Color(0xFFFFCF66) else Color(0xFF7A5200),
-        )
-        BadgeTone.WARNING -> Triple(
-            if (darkSurface) Color(0xFF3A3000) else MetaColors.WarningBg,
-            MetaColors.Warning,
-            if (darkSurface) Color(0xFFFFE200) else MetaColors.InkDeep,
-        )
-        BadgeTone.CRITICAL -> Triple(
-            MetaColors.Critical.copy(alpha = if (darkSurface) 0.24f else 0.13f),
-            MetaColors.Critical,
-            if (darkSurface) Color(0xFFFF8598) else Color(0xFFB3122C),
-        )
-        BadgeTone.OCULUS -> Triple(
-            MetaColors.OculusPurple.copy(alpha = if (darkSurface) 0.24f else 0.13f),
-            MetaColors.OculusPurple,
-            if (darkSurface) Color(0xFFE59EFF) else Color(0xFF7A12A1),
-        )
-        BadgeTone.NEUTRAL -> Triple(
-            if (darkSurface) Color.White.copy(alpha = 0.12f) else palette.surfaceSoft,
-            if (darkSurface) Color.White.copy(alpha = 0.72f) else palette.inkMuted,
-            if (darkSurface) Color.White else palette.ink2,
-        )
+    val emphasized = tone != BadgeTone.NEUTRAL
+    val fg = if (darkSurface) {
+        if (emphasized) Color.White else Color.White.copy(alpha = 0.68f)
+    } else {
+        if (emphasized) palette.inkDeep else palette.inkMuted
     }
     Row(
-        modifier = modifier
-            .clip(MetaShapes.pill)
-            .background(bg, MetaShapes.pill)
-            .padding(horizontal = MetaSpace.sm, vertical = MetaSpace.xxs + 1.dp),
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(MetaShapes.pill)
-                .background(dot, MetaShapes.pill)
-                .clearAndSetSemantics { },
-        )
-        Text(text = text, style = MetaType.captionBold, color = fg, maxLines = 1)
+        if (tone == BadgeTone.SUCCESS) {
+            MetaCheckIcon(color = fg, size = 14.dp)
+        }
+        Text(text = text, style = MetaType.bodySmBold, color = fg, maxLines = 1)
     }
 }
 
@@ -452,7 +431,7 @@ fun MetaSearchPill(
                 if (value.isNotEmpty()) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(MetaShapes.pill)
                             .clickable(
                                 role = Role.Button,
@@ -541,7 +520,7 @@ fun MetaStatusRow(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(MetaShapes.pill)
-                    .background(if (ok) palette.success else palette.hairline, MetaShapes.pill)
+                    .background(if (ok) palette.inkDeep else palette.hairline, MetaShapes.pill)
                     .clearAndSetSemantics { },
             )
             Text(label, style = MetaType.bodyMd, color = palette.ink, modifier = Modifier.weight(1f))
@@ -549,7 +528,7 @@ fun MetaStatusRow(
             Text(
                 text = value,
                 style = MetaType.bodySmBold,
-                color = if (ok) palette.success else palette.ink2,
+                color = if (ok) palette.inkDeep else palette.inkMuted,
             )
         }
         if (!detail.isNullOrBlank()) {

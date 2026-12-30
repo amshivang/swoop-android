@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,12 +56,12 @@ import kotlinx.coroutines.delay
 fun MetaShowcaseHeroCard(
     look: MuseLook,
     accent: Color,
-    badgeText: String,
-    badgeTone: BadgeTone,
+    badgeText: String? = null,
+    badgeTone: BadgeTone = BadgeTone.NEUTRAL,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     modifier: Modifier = Modifier,
-    brandLabel: String = "muse",
+    brandLabel: String? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val palette = LocalPalette.current
@@ -89,30 +88,38 @@ fun MetaShowcaseHeroCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MetaSpace.md),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            MetaBadgeChip(text = badgeText, tone = badgeTone, onDark = true)
+        if (!badgeText.isNullOrBlank() || !brandLabel.isNullOrBlank()) {
             Row(
-                modifier = Modifier.clearAndSetSemantics { },
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MetaSpace.xs),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                val lit = look.mode != MuseMode.OFF
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(MetaShapes.pill)
-                        .background(if (lit) accent else Color.White.copy(alpha = 0.25f), MetaShapes.pill),
-                )
-                Text(
-                    text = brandLabel,
-                    style = MetaType.captionBold,
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 1,
-                )
+                if (!badgeText.isNullOrBlank()) {
+                    MetaBadgeChip(text = badgeText, tone = badgeTone, onDark = true)
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+                if (!brandLabel.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier.clearAndSetSemantics { },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MetaSpace.xs),
+                    ) {
+                        val lit = look.mode != MuseMode.OFF
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(MetaShapes.pill)
+                                .background(if (lit) accent else Color.White.copy(alpha = 0.25f), MetaShapes.pill),
+                        )
+                        Text(
+                            text = brandLabel,
+                            style = MetaType.captionBold,
+                            color = Color.White.copy(alpha = 0.72f),
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
         Column(
@@ -232,43 +239,6 @@ fun MetaSoftCard(
         verticalArrangement = Arrangement.spacedBy(verticalSpacing),
         content = content,
     )
-}
-
-/** High-contrast dark editorial strip card (`32.dp` radius, `#0A1317` frame). */
-@Composable
-fun MetaPromoStripCard(
-    title: String,
-    subtitle: String? = null,
-    modifier: Modifier = Modifier,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-    badgeText: String? = null,
-    badgeTone: BadgeTone = BadgeTone.OCULUS,
-    content: (@Composable ColumnScope.() -> Unit)? = null,
-) {
-    val palette = LocalPalette.current
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MetaShapes.hero)
-            .background(palette.heroFrame, MetaShapes.hero)
-            .then(if (palette.heroBorder != Color.Transparent) Modifier.border(1.dp, palette.heroBorder, MetaShapes.hero) else Modifier)
-            .padding(MetaSpace.xl),
-        verticalArrangement = Arrangement.spacedBy(MetaSpace.md),
-    ) {
-        if (!badgeText.isNullOrBlank()) {
-            MetaBadgeChip(text = badgeText, tone = badgeTone, onDark = true)
-        }
-        Text(title, style = MetaType.headingSm, color = Color.White)
-        if (!subtitle.isNullOrBlank()) {
-            Text(subtitle, style = MetaType.bodySm, color = Color.White.copy(alpha = 0.78f))
-        }
-        if (content != null) content()
-        if (!actionLabel.isNullOrBlank() && onAction != null) {
-            Spacer(Modifier.height(MetaSpace.xxs))
-            MetaBuyCtaButton(text = actionLabel, onClick = onAction, modifier = Modifier.fillMaxWidth())
-        }
-    }
 }
 
 /**

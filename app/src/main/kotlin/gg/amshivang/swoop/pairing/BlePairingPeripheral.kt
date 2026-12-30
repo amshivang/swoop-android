@@ -69,9 +69,9 @@ class BlePairingPeripheral(private val context: Context, sdkToken: String) {
     private val prepared = ByteArrayOutputStream()
     private var provisionJob: Job? = null
 
-    private val advertising = object : AdvertiseCallback() {
+    internal val advertising = object : AdvertiseCallback() {
         override fun onStartFailure(errorCode: Int) {
-            state.value = State.Failed("advertise_$errorCode")
+            stop(State.Failed("advertise_$errorCode"))
         }
     }
 
@@ -94,7 +94,9 @@ class BlePairingPeripheral(private val context: Context, sdkToken: String) {
         val name = adapter.name.orEmpty()
         val response = AdvertiseData.Builder().setIncludeDeviceName(name.toByteArray().size <= MAX_NAME_BYTES).build()
         advertiser.startAdvertising(settings, data, response, advertising)
-        state.value = State.Advertising
+        synchronized(lock) {
+            if (server != null && state.value !is State.Failed) state.value = State.Advertising
+        }
         scope.launch {
             delay(TIMEOUT_MS)
             if (state.value !is State.Paired) stop(State.Failed("timeout"))
@@ -102,7 +104,7 @@ class BlePairingPeripheral(private val context: Context, sdkToken: String) {
     }
 
     fun stop(final: State = State.Idle) {
-        synchronized(lock) {
+        val activeServer = synchronized(lock) {
             provisionJob?.cancel()
             provisionJob = null
             device = null
@@ -110,11 +112,11 @@ class BlePairingPeripheral(private val context: Context, sdkToken: String) {
             prepared.reset()
             queue.clear()
             sending = false
+            if (state.value !is State.Paired) state.value = final
+            server.also { server = null }
         }
         runCatching { manager?.adapter?.bluetoothLeAdvertiser?.stopAdvertising(advertising) }
-        runCatching { server?.close() }
-        server = null
-        if (state.value !is State.Paired) state.value = final
+        runCatching { activeServer?.close() }
         scope.cancel()
     }
 
@@ -203,7 +205,7 @@ class BlePairingPeripheral(private val context: Context, sdkToken: String) {
             if (responseNeeded) {
                 server?.sendResponse(dev, requestId, status, offset, if (status == BluetoothGatt.GATT_SUCCESS) bytes else null)
             }
-            immediate?.let(::receive)
+            immediate?.let { receive(dev, it) }
         }
 
         override fun onExecuteWrite(dev: BluetoothDevice, requestId: Int, execute: Boolean) {
@@ -217,7 +219,7 @@ class BlePairingPeripheral(private val context: Context, sdkToken: String) {
                 server?.sendResponse(dev, requestId, BluetoothGatt.GATT_WRITE_NOT_PERMITTED, 0, null)
                 return
             }
-            if (execute && whole != null && whole.isNotEmpty()) receive(whole)
+            if (execute && whole != null && whole.isNotEmpty()) receive(dev, whole)
             server?.sendResponse(dev, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
         }
 
@@ -257,30 +259,38 @@ class BlePairingPeripheral(private val context: Context, sdkToken: String) {
         }
     }
 
-    private fun receive(write: ByteArray) {
-        val step = synchronized(lock) { responder.receive(write) }
+    private fun receive(origin: BluetoothDevice, write: ByteArray) {
+        val step = synchronized(lock) {
+            if (device != origin) return
+            responder.receive(write)
+        }
         send(step.outgoing)
         step.provisioned?.let { record ->
             synchronized(lock) {
+                if (device != origin) return
                 provisionJob?.cancel()
-                provisionJob = scope.launch { verifyProvisioned(record) }
+                provisionJob = scope.launch { verifyProvisioned(record, origin) }
             }
         }
     }
 
-    private suspend fun verifyProvisioned(record: MusePairingRecord) {
+    private suspend fun verifyProvisioned(record: MusePairingRecord, origin: BluetoothDevice) {
         when (val checked = PairingCheck.verify(record)) {
             is PairingCheck.Result.Ok -> {
                 coroutineContext.ensureActive()
-                val stillConnected = synchronized(lock) { device != null }
+                val stillConnected = synchronized(lock) { device == origin }
                 if (!stillConnected) return
-                val saved = context.swoop.pairing.save(checked.record)
+                val saved = context.swoop.pairing.saveNew(checked.record)
+                coroutineContext.ensureActive()
                 val outgoing = synchronized(lock) {
-                    if (device == null) return@synchronized emptyList()
+                    if (device != origin) return@synchronized emptyList()
                     if (saved) responder.verified(true) else responder.storageFailed()
                 }
-                send(outgoing)
+                if (outgoing.isNotEmpty()) send(outgoing)
                 if (saved) {
+                    coroutineContext.ensureActive()
+                    val stillOwner = synchronized(lock) { device == origin }
+                    if (!stillOwner) return
                     state.value = State.Paired(checked.vmName)
                     MuseLinkService.instance?.restartLink()
                     delay(LINGER_MS)
@@ -288,13 +298,15 @@ class BlePairingPeripheral(private val context: Context, sdkToken: String) {
                 }
             }
             else -> {
-                checked.rotated?.let { context.swoop.pairing.save(it) }
+                checked.rotated?.let {
+                    if (!context.swoop.pairing.paired.value) context.swoop.pairing.saveNew(it)
+                }
                 coroutineContext.ensureActive()
                 val outgoing = synchronized(lock) {
-                    if (device == null) return@synchronized emptyList()
+                    if (device != origin) return@synchronized emptyList()
                     responder.verified(false)
                 }
-                send(outgoing)
+                if (outgoing.isNotEmpty()) send(outgoing)
             }
         }
     }
@@ -306,15 +318,18 @@ class BlePairingPeripheral(private val context: Context, sdkToken: String) {
 
     /** One notification at a time; the next goes out from onNotificationSent. */
     private fun pump() {
-        val (dev, packet, characteristic) = synchronized(lock) {
+        val gatt: BluetoothGattServer
+        val dev: BluetoothDevice
+        val packet: ByteArray
+        val characteristic: BluetoothGattCharacteristic
+        synchronized(lock) {
             if (sending) return
-            val d = device ?: return
-            val c = tx ?: return
-            val p = queue.removeFirstOrNull() ?: return
+            gatt = server ?: return
+            dev = device ?: return
+            characteristic = tx ?: return
+            packet = queue.removeFirstOrNull() ?: return
             sending = true
-            Triple(d, p, c)
         }
-        val gatt = server ?: return
         val queued = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             gatt.notifyCharacteristicChanged(dev, characteristic, false, packet) == BluetoothStatusCodes.SUCCESS
         } else {

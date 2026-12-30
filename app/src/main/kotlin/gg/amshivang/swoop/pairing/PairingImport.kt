@@ -14,6 +14,7 @@ import gg.amshivang.swoop.link.MuseLinkService
 import gg.amshivang.swoop.link.OkHttpMuseHttp
 import gg.amshivang.swoop.swoop
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** [PairingCheck.verify] over OkHttp with this build's version. */
@@ -51,20 +52,31 @@ object PairingImport {
             is PairingFile.Result.Rejected -> return Result.Rejected(parsed.reason)
         }
         val checked = verify(record)
-        // A refresh during the check already invalidated the file's tokens: keep the new ones even if the check failed.
-        (if (checked is PairingCheck.Result.Ok) checked.record else checked.rotated)?.let {
+        val isOk = checked is PairingCheck.Result.Ok
+        // A refresh during the check already invalidated the file's tokens: keep the new ones even if the check failed,
+        // without overwriting an existing valid pairing.
+        (if (checked is PairingCheck.Result.Ok) checked.record else checked.rotated)?.let { candidate ->
             val store = context.swoop.pairing
-            val saved = withContext(Dispatchers.IO) {
+            val persisted = withContext(NonCancellable + Dispatchers.IO) {
                 try {
-                    if (newOnly) store.saveNew(it) else store.save(it)
+                    when {
+                        !isOk -> when {
+                            store.paired.value -> null
+                            store.saveNew(candidate) -> true
+                            store.paired.value -> null
+                            else -> false
+                        }
+                        newOnly -> store.saveNew(candidate)
+                        else -> store.save(candidate)
+                    }
                 } catch (_: java.security.GeneralSecurityException) {
                     false
                 } catch (_: java.security.ProviderException) {
                     false
                 }
             }
-            if (!saved) return Result.Storage
-            MuseLinkService.instance?.restartLink()
+            if (persisted == false) return Result.Storage
+            if (persisted == true) MuseLinkService.instance?.restartLink()
         }
         return when (checked) {
             is PairingCheck.Result.Ok -> Result.Paired(checked.vmName)

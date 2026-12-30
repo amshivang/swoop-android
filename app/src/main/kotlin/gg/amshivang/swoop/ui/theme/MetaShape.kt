@@ -23,7 +23,7 @@ object MetaRadius {
 object MetaSpace {
     val xxs = 4.dp
     val xs = 8.dp
-    val sm = 10.dp
+    val sm = 8.dp
     val md = 12.dp
     val base = 16.dp
     val lg = 20.dp

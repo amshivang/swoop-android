@@ -111,16 +111,26 @@ fun MetaExternalArrowIcon(color: Color, modifier: Modifier = Modifier, size: Dp 
 }
 
 @Composable
-fun MetaCheckIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 14.dp) {
+fun MetaCheckIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 16.dp) {
     Canvas(modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val stroke = 2.dp.toPx()
+        val stroke = 1.9.dp.toPx()
         val path = Path().apply {
             moveTo(w * 0.20f, h * 0.52f)
             lineTo(w * 0.42f, h * 0.74f)
             lineTo(w * 0.82f, h * 0.28f)
         }
         drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+fun MetaMinusIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 16.dp) {
+    Canvas(modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = 1.8.dp.toPx()
+        drawLine(color, Offset(w * 0.24f, h * 0.50f), Offset(w * 0.76f, h * 0.50f), stroke, StrokeCap.Round)
     }
 }

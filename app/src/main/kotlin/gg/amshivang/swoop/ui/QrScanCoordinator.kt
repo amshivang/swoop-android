@@ -30,6 +30,7 @@ import gg.amshivang.swoop.R
 import gg.amshivang.swoop.core.pairing.PairingFile
 import gg.amshivang.swoop.pairing.PairingImport
 import gg.amshivang.swoop.pairing.QrImageDecoder
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -72,6 +73,7 @@ class QrScanCoordinator : ViewModel() {
     fun startGmsScan(activity: Activity?, context: Context) {
         if (_state.value.busy) return
         val appContext = context.applicationContext
+        val activityRef = WeakReference(activity)
         _state.value = _state.value.copy(
             busy = true,
             statusMessage = null,
@@ -80,13 +82,12 @@ class QrScanCoordinator : ViewModel() {
         )
         activeJob = scope.launch {
             try {
-                val host: Context = activity ?: appContext
                 val options = GmsBarcodeScannerOptions.Builder()
                     .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
                     .enableAutoZoom()
                     .build()
-                val scanner = GmsBarcodeScanning.getClient(host, options)
-                val installFailure = ensureBarcodeModule(activity, host, scanner) {
+                val checkScanner = GmsBarcodeScanning.getClient(appContext, options)
+                val installFailure = ensureBarcodeModule(appContext, checkScanner) {
                     _state.value = _state.value.copy(
                         statusMessage = appContext.getString(R.string.qr_downloading),
                         isError = false,
@@ -103,6 +104,13 @@ class QrScanCoordinator : ViewModel() {
                     )
                     return@launch
                 }
+                val host = activityRef.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+                if (host == null) {
+                    Log.w(QR_TAG, "Activity unavailable before starting QR scan")
+                    _state.value = _state.value.copy(busy = false, statusMessage = null, isError = false)
+                    return@launch
+                }
+                val scanner = GmsBarcodeScanning.getClient(host, options)
                 val barcode = scanner.startScan().awaitGms()
                 val raw = barcode?.rawValue
                 if (raw == null) {
@@ -262,12 +270,11 @@ internal fun importText(result: PairingImport.Result) = when (result) {
 }
 
 private suspend fun ensureBarcodeModule(
-    activity: Activity?,
-    context: Context,
+    appContext: Context,
     scanner: GmsBarcodeScanner,
     onDownloading: () -> Unit,
 ): String? {
-    val client = if (activity != null) ModuleInstall.getClient(activity) else ModuleInstall.getClient(context)
+    val client = ModuleInstall.getClient(appContext)
     val available = try {
         client.areModulesAvailable(scanner).awaitGms()?.areModulesAvailable()
     } catch (e: CancellationException) {

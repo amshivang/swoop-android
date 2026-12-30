@@ -95,8 +95,6 @@ class ThemeShots {
             MetaShowcaseHeroCard(
                 look = look,
                 accent = accent,
-                badgeText = "Connected",
-                badgeTone = BadgeTone.SUCCESS,
             ) {
                 MuseAvatar(
                     look = look,
@@ -125,14 +123,14 @@ class ThemeShots {
                 Text("Turn on Swoop in Accessibility", style = MetaType.headingMd)
                 MetaStatusRow("Microphone", ok = true, value = "Allowed")
                 MetaStatusRow("Pairing", ok = false, value = "Not yet", detail = "last problem: timeout")
-                MetaSpecRow("Avatar engine", "Pure Kotlin 64×64", badgeText = "Active", badgeTone = BadgeTone.SUCCESS)
+                MetaSpecRow("Display", "533 × 853 dp", badgeText = "Auto", badgeTone = BadgeTone.NEUTRAL)
             }
             MetaSoftCard {
                 MetaRadioOptionCard(
                     selected = true,
                     onClick = {},
-                    title = "Muse Pair QR",
-                    subtitle = "Scan from Mac or Windows",
+                    title = "Swoop Pair QR",
+                    subtitle = "Scan from Windows or Mac",
                 )
                 MetaSearchPill(value = "", onValueChange = {}, placeholder = "Search apps")
             }

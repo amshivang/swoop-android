@@ -11,6 +11,13 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,27 +27,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import gg.amshivang.swoop.R
 import gg.amshivang.swoop.link.MuseLinkService
 import gg.amshivang.swoop.swoop
 import gg.amshivang.swoop.talk.TalkTileService
-import gg.amshivang.swoop.ui.theme.BadgeTone
 import gg.amshivang.swoop.ui.theme.LocalPalette
 import gg.amshivang.swoop.ui.theme.MetaActionRow
-import gg.amshivang.swoop.ui.theme.MetaBadgeChip
+import gg.amshivang.swoop.ui.theme.MetaCheckIcon
 import gg.amshivang.swoop.ui.theme.MetaFaqAccordion
+import gg.amshivang.swoop.ui.theme.MetaMotion
 import gg.amshivang.swoop.ui.theme.MetaPageColumn
 import gg.amshivang.swoop.ui.theme.MetaPrimaryButton
 import gg.amshivang.swoop.ui.theme.MetaSecondaryButton
@@ -80,7 +89,8 @@ fun Onboarding(resumes: Int, onPair: () -> Unit, onDone: () -> Unit) {
         prefs.setupStep = Step.entries[index].name
     }
     var refresh by remember { mutableIntStateOf(0) }
-    val state = remember(resumes, refresh) { SetupState.read(context) }
+    val paired by context.swoop.pairing.paired.collectAsState()
+    val state = remember(resumes, refresh, paired) { SetupState.read(context).copy(paired = paired) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     BackHandler(index > 0) { move(if (state.agreed) index - 1 else 0) }
     SetupPage(Step.entries[index], state) { action ->
@@ -137,59 +147,84 @@ internal fun SetupPage(requested: Step, state: SetupState, act: (SetupAction) ->
     val incomplete = step == Step.START && !state.essentials
     val palette = LocalPalette.current
 
-    key(step) {
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = {
+            val forward = targetState.ordinal >= initialState.ordinal
+            if (MetaMotion.enabled()) {
+                (fadeIn(tween(MetaMotion.FAST_MS, easing = MetaMotion.SmoothOut)) +
+                    slideInHorizontally(tween(MetaMotion.FAST_MS, easing = MetaMotion.SmoothOut)) { if (forward) it / 16 else -it / 16 }) togetherWith
+                    (fadeOut(tween(MetaMotion.QUICK_MS)) +
+                        slideOutHorizontally(tween(MetaMotion.QUICK_MS)) { if (forward) -it / 16 else it / 16 })
+            } else {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            }
+        },
+        label = "setup_step",
+    ) { currentStep ->
+        val stepGranted = when (currentStep) {
+            Step.ACCESSIBILITY -> state.accessibility
+            Step.MICROPHONE -> state.microphone
+            Step.NOTIFICATIONS -> state.notifications
+            Step.BATTERY -> state.battery
+            Step.PAIRING -> state.paired
+            else -> null
+        }
+        val stepIncomplete = currentStep == Step.START && !state.essentials
         MetaPageColumn(scrollable = true, verticalSpacing = MetaSpace.base) {
             MetaTopNavBar(
                 wordmark = stringResource(R.string.home_wordmark),
-                onBack = if (step == Step.WELCOME) null else ({ act(SetupAction.BACK) }),
+                onBack = if (currentStep == Step.WELCOME) null else ({ act(SetupAction.BACK) }),
             ) {
                 Text(
-                    text = stringResource(R.string.step_count, step.ordinal + 1, Step.entries.size),
+                    text = stringResource(R.string.step_count, currentStep.ordinal + 1, Step.entries.size),
                     style = MetaType.mono,
                     color = palette.inkMuted,
                 )
             }
 
-            StepPillTrack(totalSteps = Step.entries.size, currentStep = step.ordinal)
+            StepPillTrack(totalSteps = Step.entries.size, currentStep = currentStep.ordinal)
 
             Text(
-                text = stringResource(if (incomplete) R.string.setup_later_title else step.title),
+                text = stringResource(if (stepIncomplete) R.string.setup_later_title else currentStep.title),
                 style = MetaType.headingLg,
                 color = palette.inkDeep,
                 modifier = Modifier.semantics { heading() },
             )
 
             when {
-                step == Step.WELCOME -> {
+                currentStep == Step.WELCOME -> {
                     Text(
                         text = stringResource(R.string.step_welcome_subtitle),
                         style = MetaType.headingMd,
                         color = palette.ink2,
                     )
                     MetaSoftCard {
-                        Text(stringResource(step.body), style = MetaType.bodyMd, color = palette.ink)
+                        Text(stringResource(currentStep.body), style = MetaType.bodyMd, color = palette.ink)
                     }
                 }
-                step == Step.DISCLOSURE -> {
+                currentStep == Step.DISCLOSURE -> {
                     MetaSoftCard(verticalSpacing = MetaSpace.md) {
                         DisclosureHighlight(
                             label = stringResource(R.string.step_disclosure_read_label),
                             body = stringResource(R.string.step_disclosure_read_body),
                         )
+                        HorizontalDivider(color = palette.hairlineSoft)
                         DisclosureHighlight(
                             label = stringResource(R.string.step_disclosure_where_label),
                             body = stringResource(R.string.step_disclosure_where_body),
                         )
+                        HorizontalDivider(color = palette.hairlineSoft)
                         DisclosureHighlight(
                             label = stringResource(R.string.step_disclosure_stop_label),
                             body = stringResource(R.string.step_disclosure_stop_body),
                         )
                     }
                 }
-                step == Step.BUTTON -> {
+                currentStep == Step.BUTTON -> {
                     MetaSoftCard {
                         Text(stringResource(R.string.step_button_avatar_title), style = MetaType.bodyMdBold, color = palette.inkDeep)
-                        Text(stringResource(step.body), style = MetaType.bodyMd, color = palette.ink2)
+                        Text(stringResource(currentStep.body), style = MetaType.bodyMd, color = palette.ink2)
                     }
                     if (Build.VERSION.SDK_INT >= 33) {
                         MetaSurfaceCard {
@@ -210,22 +245,32 @@ internal fun SetupPage(requested: Step, state: SetupState, act: (SetupAction) ->
                         )
                     }
                 }
-                granted == true -> {
+                stepGranted == true -> {
                     MetaSoftCard {
-                        MetaBadgeChip(text = stringResource(R.string.done_mark), tone = BadgeTone.SUCCESS)
-                        Text(stringResource(step.body), style = MetaType.bodySm, color = palette.ink2)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MetaSpace.xs),
+                        ) {
+                            MetaCheckIcon(color = palette.primary, size = 18.dp)
+                            Text(
+                                text = stringResource(R.string.done_mark),
+                                style = MetaType.bodyMdBold,
+                                color = palette.inkDeep,
+                            )
+                        }
+                        Text(stringResource(currentStep.body), style = MetaType.bodySm, color = palette.ink2)
                     }
                 }
                 else -> {
                     MetaSurfaceCard {
                         Text(
-                            text = stringResource(if (incomplete) R.string.setup_later_body else step.body),
+                            text = stringResource(if (stepIncomplete) R.string.setup_later_body else currentStep.body),
                             style = MetaType.bodyMd,
                             color = palette.ink,
                         )
-                        StepControls(step, act)
+                        StepControls(currentStep, act)
                     }
-                    if (step == Step.ACCESSIBILITY && Build.VERSION.SDK_INT >= 33) {
+                    if (currentStep == Step.ACCESSIBILITY && Build.VERSION.SDK_INT >= 33) {
                         var restrictedExpanded by rememberSaveable { mutableStateOf(true) }
                         MetaFaqAccordion(
                             title = stringResource(R.string.setup_restricted_title),
@@ -244,7 +289,7 @@ internal fun SetupPage(requested: Step, state: SetupState, act: (SetupAction) ->
 
             Spacer(Modifier.height(MetaSpace.xs))
             HorizontalDivider(color = palette.hairlineSoft)
-            when (step) {
+            when (currentStep) {
                 Step.DISCLOSURE -> Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(MetaSpace.md),
@@ -260,7 +305,7 @@ internal fun SetupPage(requested: Step, state: SetupState, act: (SetupAction) ->
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Step.START -> if (incomplete) {
+                Step.START -> if (stepIncomplete) {
                     MetaSecondaryButton(
                         text = stringResource(R.string.setup_home),
                         onClick = { act(SetupAction.HOME) },
@@ -273,7 +318,7 @@ internal fun SetupPage(requested: Step, state: SetupState, act: (SetupAction) ->
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                else -> if (granted == false) {
+                else -> if (stepGranted == false) {
                     MetaSecondaryButton(
                         text = stringResource(R.string.skip),
                         onClick = { act(SetupAction.NEXT) },

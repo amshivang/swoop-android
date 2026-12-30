@@ -11,7 +11,6 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import gg.amshivang.swoop.core.cue.FinishNotice
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,8 +18,10 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Speaks Muse's replies with the phone's text-to-speech (Muse answers gadgets in text). */
 class ReplySpeaker(private val context: Context) {
-    private val ready = CompletableDeferred<Boolean>()
-    private val pending = AtomicInteger(0)
+    private var ready: CompletableDeferred<Boolean>? = null
+    private var tts: TextToSpeech? = null
+    private var hasFocus = false
+    private val activeUtterances = HashSet<String>()
     private val speakLock = Any()
     @Volatile private var dead = false
     private val _speaking = MutableStateFlow(false)
@@ -30,40 +31,48 @@ class ReplySpeaker(private val context: Context) {
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build())
         .build()
 
-    private val tts: TextToSpeech = TextToSpeech(context) { status -> ready.complete(status == TextToSpeech.SUCCESS) }.apply {
-        setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
-            override fun onDone(utteranceId: String?) = finished()
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = finished()
-            override fun onStop(utteranceId: String?, interrupted: Boolean) = finished()
-        })
+    private val progressListener = object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) = Unit
+        override fun onDone(utteranceId: String?) = finished(utteranceId)
+        @Deprecated("Deprecated in Java")
+        override fun onError(utteranceId: String?) = finished(utteranceId)
+        override fun onError(utteranceId: String?, errorCode: Int) = finished(utteranceId)
+        override fun onStop(utteranceId: String?, interrupted: Boolean) = finished(utteranceId)
+    }
+
+    init {
+        synchronized(speakLock) { ensureEngineLocked() }
     }
 
     suspend fun speak(reply: String) {
         val text = FinishNotice.speakable(reply).trim()
-        if (text.isEmpty() || dead || !ready.await() || dead) return
+        if (text.isEmpty() || dead) return
+        val (engine, engineReady) = synchronized(speakLock) { ensureEngineLocked() } ?: return
+        if (!engineReady.await() || dead) return
         synchronized(speakLock) {
-            if (dead) return
-            if (pending.getAndIncrement() == 0) {
+            if (dead || tts !== engine) return
+            val id = "reply-${System.nanoTime()}"
+            val wasIdle = activeUtterances.isEmpty()
+            activeUtterances.add(id)
+            if (wasIdle) {
                 _speaking.value = true
-                audio.requestAudioFocus(focus)
+                hasFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             }
-            tts.language = Locale.ENGLISH
-            tts.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build())
+            engine.language = Locale.ENGLISH
+            engine.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build())
             val queued = runCatching {
-                tts.speak(text, TextToSpeech.QUEUE_ADD, null, "reply-${System.nanoTime()}")
+                engine.speak(text, TextToSpeech.QUEUE_ADD, null, id)
             }.getOrDefault(TextToSpeech.ERROR)
             if (queued != TextToSpeech.SUCCESS) {
-                finished()
+                finishedLocked(id)
             }
         }
     }
 
     fun stop() {
         synchronized(speakLock) {
-            runCatching { tts.stop() }
-            pending.set(0)
+            tts?.let { runCatching { it.stop() } }
+            activeUtterances.clear()
             idle()
         }
     }
@@ -71,25 +80,64 @@ class ReplySpeaker(private val context: Context) {
     fun shutdown() {
         synchronized(speakLock) {
             dead = true
-            ready.complete(false)
-            runCatching { tts.stop() }
-            pending.set(0)
+            ready?.complete(false)
+            ready = null
+            val engine = tts
+            tts = null
+            engine?.let { runCatching { it.stop() } }
+            activeUtterances.clear()
             idle()
-            runCatching { tts.shutdown() }
+            engine?.let { runCatching { it.shutdown() } }
         }
     }
 
-    private fun finished() {
-        synchronized(speakLock) {
-            if (pending.decrementAndGet() <= 0) {
-                pending.set(0)
-                idle()
+    private fun ensureEngineLocked(): Pair<TextToSpeech, CompletableDeferred<Boolean>>? {
+        if (dead) return null
+        val currentTts = tts
+        val currentReady = ready
+        if (currentTts != null && currentReady != null) return currentTts to currentReady
+        val deferred = CompletableDeferred<Boolean>()
+        ready = deferred
+        val engine = TextToSpeech(context) { status ->
+            val ok = status == TextToSpeech.SUCCESS
+            if (!ok) {
+                synchronized(speakLock) {
+                    if (ready === deferred) {
+                        tts?.let { runCatching { it.shutdown() } }
+                        tts = null
+                        ready = null
+                    }
+                }
             }
+            deferred.complete(ok)
+        }
+        engine.setOnUtteranceProgressListener(progressListener)
+        if (dead || ready !== deferred) {
+            runCatching { engine.shutdown() }
+            return null
+        }
+        tts = engine
+        return engine to deferred
+    }
+
+    private fun finished(utteranceId: String?) {
+        if (utteranceId == null) return
+        synchronized(speakLock) {
+            finishedLocked(utteranceId)
+        }
+    }
+
+    private fun finishedLocked(utteranceId: String) {
+        if (activeUtterances.remove(utteranceId) && activeUtterances.isEmpty()) {
+            idle()
         }
     }
 
     private fun idle() {
         _speaking.value = false
-        audio.abandonAudioFocusRequest(focus)
+        if (hasFocus) {
+            audio.abandonAudioFocusRequest(focus)
+            hasFocus = false
+        }
     }
 }

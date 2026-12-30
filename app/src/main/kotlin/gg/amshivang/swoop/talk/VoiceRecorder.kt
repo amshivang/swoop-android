@@ -12,6 +12,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import gg.amshivang.swoop.core.muse.MuseVoiceNote
 import gg.amshivang.swoop.core.muse.VoiceEndDetector
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -22,10 +23,14 @@ import kotlinx.coroutines.withContext
 class VoiceRecorder(private val context: Context) {
     class Note(val pcm: ShortArray, val heardSpeech: Boolean)
 
-    @Volatile private var finish = false
+    private val finish = AtomicBoolean(false)
+
+    fun reset() {
+        finish.set(false)
+    }
 
     fun finishNow() {
-        finish = true
+        finish.set(true)
     }
 
     fun permitted() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -34,7 +39,6 @@ class VoiceRecorder(private val context: Context) {
     @SuppressLint("MissingPermission")
     suspend fun record(onLevel: (Float) -> Unit = {}): Note? = withContext(Dispatchers.IO) {
         if (!permitted()) return@withContext null
-        finish = false
         val rate = MuseVoiceNote.RATE
         val block = rate / 10
         val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -49,15 +53,20 @@ class VoiceRecorder(private val context: Context) {
         val detector = VoiceEndDetector(rate)
         val kept = ArrayList<ShortArray>()
         var skip = rate * SKIP_MS / 1000
+        var readError = false
         try {
             val started = runCatching { recorder.startRecording() }.isSuccess
             if (!started || recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 return@withContext null
             }
             val buffer = ShortArray(block)
-            while (currentCoroutineContext().isActive && !finish) {
+            while (currentCoroutineContext().isActive && !finish.get()) {
                 val n = recorder.read(buffer, 0, block)
-                if (n <= 0) break
+                if (n < 0) {
+                    readError = true
+                    break
+                }
+                if (n == 0) break
                 var chunk = buffer.copyOf(n)
                 if (skip > 0) {
                     val drop = minOf(skip, n)
@@ -74,10 +83,11 @@ class VoiceRecorder(private val context: Context) {
             runCatching { recorder.stop() }
             recorder.release()
         }
+        if (readError && kept.isEmpty()) return@withContext null
         val pcm = ShortArray(kept.sumOf { it.size })
         var at = 0
         kept.forEach { it.copyInto(pcm, at); at += it.size }
-        Note(pcm, detector.heardSpeech || (finish && pcm.isNotEmpty()))
+        Note(pcm, detector.heardSpeech || (finish.get() && pcm.isNotEmpty()))
     }
 
     private fun rmsLevel(samples: ShortArray): Float {

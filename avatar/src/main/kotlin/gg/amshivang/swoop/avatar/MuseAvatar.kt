@@ -20,27 +20,43 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.floor
+import kotlinx.coroutines.delay
 
 /**
- * Muse on black, drawn by the gadget's renderer and blown up in whole device pixels without smoothing. It moves
- * at 25 frames a second; [still], the system's "remove animations" setting, or a missing renderer hold a portrait
- * of the look instead. Bump [cheers] to make Muse hop.
+ * Muse drawn by the gadget's renderer and blown up in whole device pixels without smoothing. It moves at 25 frames
+ * a second; [still], the system's "remove animations" setting, or a missing renderer hold a portrait of the look
+ * instead. Bump [cheers] to make Muse hop.
+ *
+ * When [backgroundColor] is supplied, the engine blends its aura halo against that colour while keeping pure
+ * background pixels transparent, avoiding any visible square edge or RGB565 rounding mismatch against the host card.
  */
 @Composable
-fun MuseAvatar(look: MuseLook, modifier: Modifier = Modifier, still: Boolean = false, cheers: Int = 0) {
+fun MuseAvatar(
+    look: MuseLook,
+    modifier: Modifier = Modifier,
+    still: Boolean = false,
+    cheers: Int = 0,
+    backgroundColor: Color = Color.Transparent,
+    showGrid: Boolean = false,
+) {
     val frozen = !MusePixel.available || still || !ValueAnimator.areAnimatorsEnabled()
     val bitmap = remember { Bitmap.createBitmap(MusePixel.SIZE, MusePixel.SIZE, Bitmap.Config.ARGB_8888) }
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val pixels = remember { IntArray(MusePixel.SIZE * MusePixel.SIZE) }
     var shown by remember { mutableIntStateOf(0) }
     val current by rememberUpdatedState(look)
+    val bgRgb = if (backgroundColor.alpha > 0f) backgroundColor.toArgb() and 0xFFFFFF else null
+    val currentBgRgb by rememberUpdatedState(bgRgb)
     val clock = remember { MuseClock() }
 
     if (frozen) {
-        val portrait = remember(look.copy(level = null)) { MuseStills.frame(look, happy = false) }
+        val portrait = remember(look.copy(level = null), bgRgb) {
+            MuseStills.frame(look, happy = false, transparentBg = true, backgroundRgb = bgRgb)
+        }
         LaunchedEffect(portrait) {
             if (portrait == null) return@LaunchedEffect
             bitmap.setPixels(portrait, 0, MusePixel.SIZE, 0, 0, MusePixel.SIZE, MusePixel.SIZE)
@@ -53,8 +69,20 @@ fun MuseAvatar(look: MuseLook, modifier: Modifier = Modifier, still: Boolean = f
         LaunchedEffect(Unit) {
             while (true) {
                 val time = withFrameNanos { it } / NANOS
-                if (clock.hasFrame(time)) continue
-                if (MusePixel.render(MusePixel.Renderer.LIVE, clock.pose(current, time), pixels)) {
+                if (clock.hasFrame(time)) {
+                    val nextSlot = ((time * MuseClock.FPS).toLong() + 1).toDouble() / MuseClock.FPS
+                    val waitMs = ((nextSlot - time) * 1000.0).toLong().coerceAtLeast(1L)
+                    delay(waitMs)
+                    continue
+                }
+                if (MusePixel.render(
+                        MusePixel.Renderer.LIVE,
+                        clock.pose(current, time),
+                        pixels,
+                        transparentBg = true,
+                        backgroundRgb = currentBgRgb ?: 0,
+                    )
+                ) {
                     bitmap.setPixels(pixels, 0, MusePixel.SIZE, 0, 0, MusePixel.SIZE, MusePixel.SIZE)
                     shown++
                 }
@@ -63,7 +91,6 @@ fun MuseAvatar(look: MuseLook, modifier: Modifier = Modifier, still: Boolean = f
     }
 
     Canvas(modifier) {
-        drawRect(Color.Black)
         if (shown == 0) return@Canvas
         val cell = floor(minOf(size.width, size.height) / MusePixel.SIZE).coerceAtLeast(1f)
         val side = (cell * MusePixel.SIZE).toInt()
@@ -72,7 +99,7 @@ fun MuseAvatar(look: MuseLook, modifier: Modifier = Modifier, still: Boolean = f
             image, IntOffset.Zero, IntSize(MusePixel.SIZE, MusePixel.SIZE), origin, IntSize(side, side),
             filterQuality = FilterQuality.None,
         )
-        if (cell >= GRID_FROM_CELL) drawGrid(origin, cell)
+        if (showGrid && cell >= GRID_FROM_CELL) drawGrid(origin, cell)
     }
 }
 

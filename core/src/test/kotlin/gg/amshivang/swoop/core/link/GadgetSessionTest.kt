@@ -265,4 +265,60 @@ class GadgetSessionTest {
             LinkResult.fittedFrame("id3", huge).toList(),
         )
     }
+
+    @Test
+    fun sideStreamsDropsOversizedRepliesWithoutWritingPastTheCap() = runTest {
+        val streams = SideStreams()
+        val single = streams.expectReply(1L)
+        val tooBig = ByteArray(SideStreams.MAX_BODY_BYTES + 1)
+        streams.deliver(MuseServiceFrame(1L, Payload.Response(MuseApplicationResponse(200, body = tooBig, endBody = true))))
+        assertTrue(single.reply.isCompleted)
+        assertNull(single.reply.await())
+        assertEquals(0, single.body.size())
+
+        val chunked = streams.expectReply(2L)
+        streams.deliver(MuseServiceFrame(2L, Payload.Response(MuseApplicationResponse(200, body = ByteArray(SideStreams.MAX_BODY_BYTES)))))
+        assertFalse(chunked.reply.isCompleted)
+        streams.deliver(MuseServiceFrame(2L, Payload.Body(gg.amshivang.swoop.core.muse.MuseBodyChunk(byteArrayOf(1), true))))
+        assertTrue(chunked.reply.isCompleted)
+        assertNull(chunked.reply.await())
+        assertEquals(SideStreams.MAX_BODY_BYTES, chunked.body.size())
+    }
+
+    @Test
+    fun openStreamForgetsListenerWhenSocketSendFails() = runTest {
+        val vm = FakeMuseVm(backgroundScope)
+        var failWith: Exception? = null
+        val socket = object : LinkSocket by vm.socket {
+            override suspend fun send(bytes: ByteArray) {
+                failWith?.let { failWith = null; throw it }
+                vm.socket.send(bytes)
+            }
+        }
+        val session = GadgetSession(socket, params, { _, _ -> LinkResult.ok(JsonObject(emptyMap())) }, newId = { "reg-1" })
+        val run = async { session.run() }
+        vm.control.receive()
+        vm.ackRegister()
+
+        var seen = 0
+        failWith = java.io.IOException("send failed")
+        assertNull(session.openStream("POST", "/chat/subscribe", "{}".encodeToByteArray()) { seen++ })
+        vm.sendFrame(MuseServiceFrame(vm.controlStreamId + 1L, Payload.Response(MuseApplicationResponse(200, body = "x".encodeToByteArray()))))
+
+        failWith = kotlin.coroutines.cancellation.CancellationException("cancelled")
+        var caught = false
+        try {
+            session.openStream("POST", "/chat/subscribe", "{}".encodeToByteArray()) { seen++ }
+        } catch (_: kotlin.coroutines.cancellation.CancellationException) {
+            caught = true
+        }
+        assertTrue(caught)
+        vm.sendFrame(MuseServiceFrame(vm.controlStreamId + 2L, Payload.Response(MuseApplicationResponse(200, body = "y".encodeToByteArray()))))
+
+        // Client->server Noise nonce advanced during the failed send, so end the session from the server side
+        // so readLoop processes the two frames above before exiting without expecting another client write.
+        vm.sendControl(buildJsonObject { put("event", JsonPrimitive("link.unpaired")) })
+        assertEquals(GadgetSession.Outcome.Unpaired, run.await())
+        assertEquals(0, seen)
+    }
 }

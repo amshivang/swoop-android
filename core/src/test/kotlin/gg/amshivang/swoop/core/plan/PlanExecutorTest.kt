@@ -5,12 +5,16 @@ package gg.amshivang.swoop.core.plan
 
 import gg.amshivang.swoop.core.command.FakeClock
 import gg.amshivang.swoop.core.command.FakePhone
+import gg.amshivang.swoop.core.command.LauncherApp
 import gg.amshivang.swoop.core.command.OwnerPolicy
+import gg.amshivang.swoop.core.command.PhoneActions
+import gg.amshivang.swoop.core.command.ScreenSnapshot
 import gg.amshivang.swoop.core.command.TextField
 import gg.amshivang.swoop.core.plan.RunReport.Outcome
 import gg.amshivang.swoop.core.plan.RunReport.Reason
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 class PlanExecutorTest {
@@ -93,5 +97,39 @@ class PlanExecutorTest {
         assertEquals(Reason.DEADLINE, executor.run(PlanText.parse("ADVPILOT 1\nWAIT 1\nSEE B\nEND"), clock.now + 500).reason)
         val stopped = PlanExecutor(phone, clock).also { it.cancel() }
         assertEquals(Reason.CANCELLED, stopped.run(PlanText.parse("ADVPILOT 1\nHOME\nEND"), clock.now + 60_000).reason)
+    }
+
+    @Test
+    fun verifyWindowPollsActivePackageInsteadOfSnapshotting() = runTest {
+        var snapshots = 0
+        var activeChecks = 0
+        var visibleChecks = 0
+        var launchAt = Long.MAX_VALUE
+        fun currentPkg() = if (clock.now >= launchAt + 450) "com.android.chrome" else "com.example.app"
+        val counting = object : PhoneActions by phone {
+            override fun activePackage(): String {
+                activeChecks++
+                return currentPkg()
+            }
+            override fun visiblePackages(): Set<String> {
+                visibleChecks++
+                return setOf(currentPkg())
+            }
+            override suspend fun launch(app: LauncherApp): Boolean {
+                launchAt = clock.now
+                phone.launched += app.packageName
+                phone.changed()
+                return true
+            }
+            override suspend fun snapshot(): ScreenSnapshot {
+                snapshots++
+                return ScreenSnapshot(411.0, 914.0, phone.items.toList(), currentPkg(), false, setOf(currentPkg()))
+            }
+        }
+        val report = PlanExecutor(counting, clock, owner = { policy }).run(PlanText.parse("ADVPILOT 1\nOPEN Chrome\nEND"), clock.now + 60_000)
+        assertEquals(Outcome.VERIFIED, report.outcome)
+        assertEquals(1, snapshots)
+        assertTrue(activeChecks >= 4, "expected polling via activePackage, got $activeChecks")
+        assertTrue(visibleChecks >= 4, "expected policy checks via visiblePackages, got $visibleChecks")
     }
 }

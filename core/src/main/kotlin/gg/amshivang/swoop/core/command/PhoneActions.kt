@@ -83,6 +83,8 @@ interface PhoneActions {
 
     suspend fun screenshot(maxSide: Int, quality: Double): Screenshot
 
+    suspend fun screenshot(maxSide: Int, quality: Double, maxBytes: Int): Screenshot = screenshot(maxSide, quality)
+
     suspend fun focusedField(): TextField?
 
     /** The same field read again, or null when it went away. */

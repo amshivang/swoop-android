@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothManager
+import android.bluetooth.le.AdvertiseCallback
 import gg.amshivang.swoop.core.muse.MuseBleConstants
 import gg.amshivang.swoop.core.muse.MuseBleFraming
 import gg.amshivang.swoop.pairing.BlePairingPeripheral
@@ -132,6 +133,23 @@ class BlePairingStateTest {
         assertEquals(140, peripheral.currentMtu())
 
         peripheral.stop()
+        assertEquals(23, peripheral.currentMtu())
+        assertEquals(0, peripheral.preparedSize())
+    }
+
+    @Test
+    fun advertiseFailureStopsServerAndReportsReason() {
+        val cb = peripheral.callback
+        cb.onConnectionStateChange(devA, BluetoothGatt.GATT_SUCCESS, BluetoothGatt.STATE_CONNECTED)
+        cb.onMtuChanged(devA, 160)
+        cb.onCharacteristicWriteRequest(devA, 1, rxChar, true, false, 0, ByteArray(12))
+
+        peripheral.advertising.onStartFailure(AdvertiseCallback.ADVERTISE_FAILED_DATA_TOO_LARGE)
+
+        assertEquals(
+            BlePairingPeripheral.State.Failed("advertise_${AdvertiseCallback.ADVERTISE_FAILED_DATA_TOO_LARGE}"),
+            peripheral.state.value,
+        )
         assertEquals(23, peripheral.currentMtu())
         assertEquals(0, peripheral.preparedSize())
     }

@@ -52,7 +52,7 @@ class SetupShots {
     @Test fun microphoneGranted() {
         compose.shoot("setup_mic") { SetupPage(Step.MICROPHONE, initial.copy(agreed = true, microphone = true)) {} }
         compose.onNodeWithText("Allow").assertDoesNotExist()
-        compose.onNodeWithText("Done ✓").assertIsDisplayed()
+        compose.onNodeWithText("Done").assertIsDisplayed()
         compose.onNodeWithText("Next").assertIsDisplayed()
     }
 
@@ -76,12 +76,15 @@ class SetupShots {
     @Test fun windowsPairingWalkthrough() {
         compose.shoot("pair_options") { PairingScreen {} }
         compose.onNodeWithText("Windows").performClick()
-        compose.onNodeWithText("muse-pair-windows", substring = true).assertExists()
-        compose.onNodeWithText("Muse-Pair-Windows.zip", substring = true).assertExists()
-        compose.onNodeWithText("Swoop", substring = true).assertExists()
+        compose.onNodeWithText("releases/latest/download/Swoop-Muse-Pair.exe", substring = true).assertExists()
+        compose.onNodeWithText("Swoop Muse Pair", substring = true).assertExists()
+        compose.onNodeWithText("More info", substring = true).assertExists()
+        compose.onNodeWithText("Run anyway", substring = true).assertExists()
+        compose.onNodeWithText("UAC", substring = true).assertExists()
+        compose.onNodeWithText("USB", substring = true).assertDoesNotExist()
         compose.capture("pair_win_step1")
         compose.onNodeWithText("Copy download link").performClick()
-        compose.onNodeWithText("Link copied ✓").assertIsDisplayed()
+        compose.onNodeWithText("Link copied").assertIsDisplayed()
         compose.onNodeWithText("Next").performScrollTo().performClick()
         compose.onNodeWithText("mgst_", substring = true).assertExists()
         compose.onNodeWithText("Get an SDK token", substring = true).assertExists()
@@ -107,12 +110,13 @@ class SetupShots {
     @Test fun macPairingWalkthrough() {
         compose.shoot("pair_options_mac") { PairingScreen {} }
         compose.onNodeWithText("Mac").performClick()
-        compose.onNodeWithText("museearth.ai/download/muse-pair", substring = true).assertExists()
-        compose.onNodeWithText("Muse-Pair-macOS.dmg", substring = true).assertExists()
-        compose.onNodeWithText("“Swoop”", substring = true).assertExists()
+        compose.onNodeWithText("releases/latest/download/Swoop-Pair-macOS.dmg", substring = true).assertExists()
+        compose.onNodeWithText("(Swoop-Pair-macOS.dmg)", substring = true).assertExists()
+        compose.onNodeWithText("right-click the app and click Open", substring = true).assertExists()
+        compose.onNodeWithText("museearth.ai", substring = true).assertDoesNotExist()
         compose.capture("pair_mac_step1")
         compose.onNodeWithText("Copy download link").performClick()
-        compose.onNodeWithText("Link copied ✓").assertIsDisplayed()
+        compose.onNodeWithText("Link copied").assertIsDisplayed()
         compose.onNodeWithText("Next").performScrollTo().performClick()
         compose.onNodeWithText("mgst_", substring = true).assertExists()
         compose.capture("pair_mac_step2")
@@ -122,21 +126,12 @@ class SetupShots {
         compose.capture("pair_mac_step3")
     }
 
-    @Test fun pairing() = compose.shoot("pairing") { PairingScreen {} }
-
-    @Test fun noMacHelp() = checkHelp("No Mac? Advanced setup", "Revoke")
-
-    private fun checkHelp(label: String, cleanup: String) {
-        compose.shoot("pairing_" + cleanup) { PairingScreen {} }
-        val help = compose.onNodeWithText(label)
-        val details = compose.onNodeWithText("SSH", substring = true)
-        details.assertDoesNotExist()
-        help.performScrollTo().assertIsDisplayed().performClick()
-        details.performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("ADB", substring = true).assertExists()
-        compose.onNodeWithText(cleanup, substring = true).assertExists()
-        help.performScrollTo().performClick()
-        details.assertDoesNotExist()
+    @Test fun pairing() {
+        compose.shoot("pairing") { PairingScreen {} }
+        compose.onNodeWithText("Windows").assertExists()
+        compose.onNodeWithText("Mac").assertExists()
+        compose.onNodeWithText("USB", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Advanced", substring = true).assertDoesNotExist()
     }
 
     @Test fun skippedEssentials() {

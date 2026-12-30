@@ -32,6 +32,8 @@ object MuseClient {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
             // Replaces the iPhone's ping task: keeps NAT and the VM's idle timer from closing a quiet link.
             .pingInterval(20, TimeUnit.SECONDS)
             .build()

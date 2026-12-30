@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import gg.amshivang.swoop.core.command.TextField
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** Text entry into the focused field: set_text, paste and the accessibility input method (DESIGN.md 6.3). */
@@ -39,9 +40,9 @@ class TextEntry(private val service: AccessibilityService) {
     }
 
     /**
-     * The clip is marked sensitive (Android 13+) so the system does not preview it. A password is taken off the
-     * clipboard as soon as it is pasted: the paste reads the clip while the action runs, and below Android 13 the
-     * keyboard's clipboard history would otherwise keep it in plain text.
+     * The clip is marked sensitive (Android 13+) so the system does not preview it, and it is always taken off the
+     * clipboard as soon as the paste finishes: the paste reads the clip while the action runs, and below Android 13
+     * the keyboard's clipboard history would otherwise keep it in plain text.
      */
     suspend fun paste(field: TextField, text: String, replaceAll: Boolean): Boolean {
         val node = field.ref as? AccessibilityNodeInfo ?: return false
@@ -52,10 +53,12 @@ class TextEntry(private val service: AccessibilityService) {
         val clipboard = service.getSystemService(ClipboardManager::class.java)
         val set = withContext(Dispatchers.Main) { runCatching { clipboard.setPrimaryClip(clip) }.isSuccess }
         if (!set) return false
-        if (replaceAll) select(node, 0, field.text.length)
-        val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        if (field.password || node.isPassword) withContext(Dispatchers.Main) { runCatching { clear(clipboard) } }
-        return pasted
+        return try {
+            if (replaceAll) select(node, 0, field.text.length)
+            node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) { runCatching { clear(clipboard) } }
+        }
     }
 
     private fun clear(clipboard: ClipboardManager) {

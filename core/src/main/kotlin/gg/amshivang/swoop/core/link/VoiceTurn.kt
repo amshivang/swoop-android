@@ -52,8 +52,8 @@ class VoiceTurn(
             synchronized(this) {
                 when (val p = frame.payload) {
                     is Payload.Response -> {
-                        if (p.response.status in 200..299) take(p.response.body, chat)
                         subscribed = p.response.status in 200..299 && !p.response.endBody
+                        if (p.response.status in 200..299) take(p.response.body, chat)
                         status.complete(p.response.status)
                     }
                     is Payload.Body -> {
@@ -114,6 +114,11 @@ class VoiceTurn(
     }
 
     private fun take(data: ByteArray, chat: UUID) {
+        if (data.size > MAX_LINE_BYTES - pending.size) {
+            pending.clear()
+            subscribed = false
+            return
+        }
         val searchFrom = pending.size
         pending.append(data)
         var newline = pending.indexOf('\n'.code.toByte(), searchFrom)
@@ -153,5 +158,7 @@ class VoiceTurn(
         /** Quiet after Muse's last reply that ends the turn (it may say more than once while it works the phone). */
         const val SETTLE_AFTER_REPLY_MS = 4_000L
         const val POLL_MS = 200L
+        /** Largest buffered NDJSON line before dropping the subscription. */
+        const val MAX_LINE_BYTES = 1_048_576
     }
 }

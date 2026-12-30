@@ -108,7 +108,7 @@ object MetaType {
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 19.sp,
-        letterSpacing = (-0.14).sp,
+        letterSpacing = 0.sp,
     )
 
     val bodySm = TextStyle(
@@ -116,7 +116,7 @@ object MetaType {
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 19.sp,
-        letterSpacing = (-0.14).sp,
+        letterSpacing = 0.sp,
     )
 
     val captionBold = TextStyle(
@@ -124,7 +124,7 @@ object MetaType {
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = (-0.14).sp,
+        letterSpacing = 0.sp,
     )
 
     val caption = TextStyle(
@@ -132,7 +132,7 @@ object MetaType {
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = (-0.14).sp,
+        letterSpacing = 0.sp,
     )
 
     val buttonMd = TextStyle(

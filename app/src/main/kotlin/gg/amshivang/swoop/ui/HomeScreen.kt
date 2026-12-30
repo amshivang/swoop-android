@@ -4,12 +4,21 @@
 package gg.amshivang.swoop.ui
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,9 +32,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import gg.amshivang.swoop.AvatarSize
 import gg.amshivang.swoop.Finish
 import gg.amshivang.swoop.R
 import gg.amshivang.swoop.avatar.MuseAvatar
+import gg.amshivang.swoop.avatar.MuseLook
 import gg.amshivang.swoop.avatar.MuseMode
 import gg.amshivang.swoop.avatar.museAccent
 import gg.amshivang.swoop.link.MuseLinkService
@@ -34,24 +45,24 @@ import gg.amshivang.swoop.talk.TalkTrigger
 import gg.amshivang.swoop.ui.home.HomeInputs
 import gg.amshivang.swoop.ui.home.HomeModel
 import gg.amshivang.swoop.ui.home.Primary
-import gg.amshivang.swoop.ui.theme.BadgeTone
 import gg.amshivang.swoop.ui.theme.BannerTone
 import gg.amshivang.swoop.ui.theme.LocalPalette
-import gg.amshivang.swoop.ui.theme.MetaActionRow
-import gg.amshivang.swoop.ui.theme.MetaBadgeChip
 import gg.amshivang.swoop.ui.theme.MetaBuyCtaButton
-import gg.amshivang.swoop.ui.theme.MetaDestructiveButton
 import gg.amshivang.swoop.ui.theme.MetaGhostButton
+import gg.amshivang.swoop.ui.theme.MetaMotion
 import gg.amshivang.swoop.ui.theme.MetaPageColumn
+import gg.amshivang.swoop.ui.theme.MetaPrimaryButton
 import gg.amshivang.swoop.ui.theme.MetaPromoBanner
 import gg.amshivang.swoop.ui.theme.MetaSecondaryButton
 import gg.amshivang.swoop.ui.theme.MetaShowcaseHeroCard
 import gg.amshivang.swoop.ui.theme.MetaSoftCard
 import gg.amshivang.swoop.ui.theme.MetaSpace
 import gg.amshivang.swoop.ui.theme.MetaSurfaceCard
+import gg.amshivang.swoop.ui.theme.MetaSwitchRow
 import gg.amshivang.swoop.ui.theme.MetaTopNavBar
 import gg.amshivang.swoop.ui.theme.MetaType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun HomeScreen(setup: SetupState, onDetails: () -> Unit, onSetup: () -> Unit, onPair: () -> Unit) {
@@ -61,8 +72,8 @@ fun HomeScreen(setup: SetupState, onDetails: () -> Unit, onSetup: () -> Unit, on
     val phase by app.status.talk.collectAsState()
     val banner by app.status.banner.collectAsState()
     val working by app.status.working.collectAsState()
-    val audioLevel by app.status.audioLevel.collectAsState()
     val policy by app.prefs.policy.collectAsState()
+    val avatarSize by app.prefs.avatarSize.collectAsState()
     val running by MuseLinkService.running.collectAsState()
     val remaining = listOf(setup.microphone, setup.notifications, setup.battery).count { !it }
     val home = HomeModel.of(
@@ -75,7 +86,6 @@ fun HomeScreen(setup: SetupState, onDetails: () -> Unit, onSetup: () -> Unit, on
             running = running,
             working = working,
             microphone = setup.microphone,
-            audioLevel = audioLevel,
         ),
     )
     LaunchedEffect(banner) {
@@ -105,7 +115,8 @@ fun HomeScreen(setup: SetupState, onDetails: () -> Unit, onSetup: () -> Unit, on
             }
         },
         resident = resident,
-        toggle = { app.prefs.setAvatar(!resident) },
+        setResident = app.prefs::setAvatar,
+        avatarSize = avatarSize,
         transcript = transcript,
         quit = { MuseLinkService.quit(context) },
         running = running,
@@ -113,6 +124,7 @@ fun HomeScreen(setup: SetupState, onDetails: () -> Unit, onSetup: () -> Unit, on
         essentials = setup.essentials,
         onSetup = onSetup,
         onResume = { app.prefs.setPaused(false) },
+        audioLevelFlow = app.status.audioLevel,
     )
 }
 
@@ -124,7 +136,8 @@ internal fun HomePanel(
     details: () -> Unit,
     press: () -> Unit,
     resident: Boolean = true,
-    toggle: () -> Unit = {},
+    setResident: (Boolean) -> Unit = {},
+    avatarSize: AvatarSize = AvatarSize.MEDIUM,
     transcript: String = "",
     quit: () -> Unit = {},
     running: Boolean = true,
@@ -132,12 +145,12 @@ internal fun HomePanel(
     essentials: Boolean = true,
     onSetup: () -> Unit = {},
     onResume: () -> Unit = {},
+    audioLevelFlow: StateFlow<Float>? = null,
 ) {
     val palette = LocalPalette.current
     val waiting = home.primary == Primary.TALK && !home.talking
     val label = stringResource(home.primary.label)
-    val accent = museAccent(home.look) ?: if (home.problem) palette.critical else palette.success
-    val (badgeLabel, badgeTone) = heroBadge(home, running, paused, essentials)
+    val accent = museAccent(home.look) ?: if (home.problem) palette.ink2 else palette.primarySoft
 
     MetaPageColumn(scrollable = true, verticalSpacing = MetaSpace.base) {
         MetaTopNavBar(wordmark = stringResource(R.string.home_wordmark)) {
@@ -148,12 +161,12 @@ internal fun HomePanel(
             banner != null -> MetaPromoBanner(
                 text = banner.body,
                 title = banner.title,
-                tone = if (banner.ok) BannerTone.SUCCESS else BannerTone.CRITICAL,
+                tone = BannerTone.DARK,
                 onDismiss = dismiss,
             )
             paused && essentials -> MetaPromoBanner(
                 text = stringResource(R.string.home_banner_paused),
-                tone = BannerTone.WARNING,
+                tone = BannerTone.INFO,
                 actionLabel = stringResource(R.string.action_resume),
                 onAction = onResume,
             )
@@ -163,34 +176,47 @@ internal fun HomePanel(
                 actionLabel = stringResource(R.string.home_setup),
                 onAction = onSetup,
             )
-            home.stepsLeft != null -> MetaPromoBanner(
-                text = stringResource(R.string.home_banner_setup, home.stepsLeft),
-                tone = BannerTone.INFO,
-                actionLabel = stringResource(R.string.home_setup),
-                onAction = onSetup,
-            )
         }
 
         MetaShowcaseHeroCard(
             look = home.look,
             accent = accent,
-            badgeText = stringResource(badgeLabel),
-            badgeTone = badgeTone,
+            badgeText = null,
+            brandLabel = null,
             onClick = press.takeIf { home.primary == Primary.TALK || home.primary == Primary.SEND },
             onClickLabel = label,
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val side = minOf(196.dp, (maxWidth - 24.dp).coerceAtLeast(112.dp))
-                MuseAvatar(home.look, Modifier.padding(vertical = MetaSpace.xs).size(side))
+                val side = minOf(avatarSize.homeDp.dp, (maxWidth - 24.dp).coerceAtLeast(112.dp))
+                LiveMuseAvatar(
+                    baseLook = home.look,
+                    audioLevelFlow = audioLevelFlow,
+                    modifier = Modifier.padding(vertical = MetaSpace.xs).size(side),
+                )
             }
         }
 
-        Text(
-            text = stringResource(home.phase),
-            style = MetaType.headingMd,
-            color = palette.inkDeep,
-            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        )
+        AnimatedContent(
+            targetState = home.phase,
+            transitionSpec = {
+                if (MetaMotion.enabled()) {
+                    (fadeIn(tween(MetaMotion.QUICK_MS, easing = MetaMotion.SmoothOut)) +
+                        slideInVertically(tween(MetaMotion.QUICK_MS, easing = MetaMotion.SmoothOut)) { it / 6 }) togetherWith
+                        (fadeOut(tween(MetaMotion.QUICK_MS / 2)) +
+                            slideOutVertically(tween(MetaMotion.QUICK_MS / 2)) { -it / 6 })
+                } else {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                }
+            },
+            label = "home_phase",
+        ) { phaseRes ->
+            Text(
+                text = stringResource(phaseRes),
+                style = MetaType.headingMd,
+                color = palette.inkDeep,
+                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         home.raw?.let {
             Text(
                 text = stringResource(R.string.link_retrying_reason, it),
@@ -204,7 +230,7 @@ internal fun HomePanel(
             horizontalArrangement = Arrangement.spacedBy(MetaSpace.md),
         ) {
             if (home.primary == Primary.STOP) {
-                MetaDestructiveButton(
+                MetaPrimaryButton(
                     text = label,
                     onClick = press,
                     modifier = Modifier.weight(1f),
@@ -231,66 +257,57 @@ internal fun HomePanel(
             }
         }
 
-        MetaSurfaceCard(onClick = toggle) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(stringResource(R.string.home_card_avatar_title), style = MetaType.bodyMdBold, color = palette.inkDeep)
-                MetaBadgeChip(
-                    text = stringResource(if (resident) R.string.diag_cap_ready else R.string.state_off),
-                    tone = if (resident) BadgeTone.SUCCESS else BadgeTone.NEUTRAL,
-                )
-            }
-            Text(
-                text = stringResource(if (resident) R.string.avatar_hide else R.string.avatar_show),
-                style = MetaType.bodySm,
-                color = palette.ink2,
-            )
-        }
-
-        MetaSurfaceCard {
-            MetaActionRow(
-                title = stringResource(R.string.home_card_diag_title),
-                subtitle = stringResource(R.string.home_card_diag_body),
-                onClick = details,
-                outward = false,
-            )
-        }
-
         MetaSurfaceCard(
-            onClick = {
-                when {
-                    running -> quit()
-                    !essentials -> onSetup()
-                    else -> press()
-                }
-            },
+            contentPadding = PaddingValues(horizontal = MetaSpace.base, vertical = MetaSpace.xs),
+            verticalSpacing = 0.dp,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(stringResource(R.string.home_card_link_title), style = MetaType.bodyMdBold, color = palette.inkDeep)
-                MetaBadgeChip(
-                    text = stringResource(if (running) R.string.home_card_link_running else R.string.home_card_link_stopped),
-                    tone = if (running) BadgeTone.SUCCESS else BadgeTone.NEUTRAL,
-                )
-            }
-            Text(stringResource(home.phase), style = MetaType.bodySm, color = palette.ink2)
+            MetaSwitchRow(
+                title = stringResource(R.string.home_card_avatar_title),
+                subtitle = stringResource(if (resident) R.string.avatar_hide else R.string.avatar_show),
+                checked = resident,
+                onCheckedChange = setResident,
+                modifier = Modifier.padding(vertical = MetaSpace.xs),
+            )
+            HorizontalDivider(color = palette.hairlineSoft)
+            MetaSwitchRow(
+                title = stringResource(R.string.home_card_link_title),
+                subtitle = stringResource(home.phase),
+                checked = running,
+                onCheckedChange = { on ->
+                    when {
+                        !on -> quit()
+                        !essentials -> onSetup()
+                        else -> press()
+                    }
+                },
+                modifier = Modifier.padding(vertical = MetaSpace.xs),
+            )
         }
     }
 }
 
-private fun heroBadge(home: HomeModel, running: Boolean, paused: Boolean, essentials: Boolean): Pair<Int, BadgeTone> = when {
-    home.look.working -> R.string.home_badge_working to BadgeTone.ATTENTION
-    home.talking -> R.string.home_badge_talking to BadgeTone.OCULUS
-    home.problem -> R.string.home_badge_pairing to BadgeTone.CRITICAL
-    paused && essentials -> R.string.home_badge_paused to BadgeTone.WARNING
-    !essentials -> R.string.home_badge_setup to BadgeTone.NEUTRAL
-    !running -> R.string.home_badge_offline to BadgeTone.NEUTRAL
-    home.look.mode == MuseMode.IDLE -> R.string.home_badge_ready to BadgeTone.SUCCESS
-    else -> R.string.home_badge_connecting to BadgeTone.ATTENTION
+@Composable
+private fun LiveMuseAvatar(
+    baseLook: MuseLook,
+    audioLevelFlow: StateFlow<Float>?,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPalette.current
+    val look = if (audioLevelFlow != null && (baseLook.mode == MuseMode.LISTENING || baseLook.mode == MuseMode.SPEAKING)) {
+        val audioLevel by audioLevelFlow.collectAsState()
+        val level = when (baseLook.mode) {
+            MuseMode.LISTENING -> audioLevel.coerceIn(0f, 1f)
+            MuseMode.SPEAKING -> audioLevel.takeIf { it > 0f }?.coerceIn(0f, 1f)
+            else -> null
+        }
+        baseLook.copy(level = level)
+    } else {
+        baseLook
+    }
+    MuseAvatar(
+        look = look,
+        modifier = modifier,
+        backgroundColor = palette.heroFrame,
+        showGrid = false,
+    )
 }

@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import gg.amshivang.swoop.R
 import gg.amshivang.swoop.cue.Notifications
@@ -33,7 +35,11 @@ class PairingService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
-        startForeground(Notifications.ID_PAIRING, notification)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(Notifications.ID_PAIRING, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+        } else {
+            startForeground(Notifications.ID_PAIRING, notification)
+        }
         active = true
     }
 

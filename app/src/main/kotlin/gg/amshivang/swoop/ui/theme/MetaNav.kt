@@ -3,6 +3,9 @@
 
 package gg.amshivang.swoop.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,18 +17,21 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -131,7 +137,7 @@ fun MetaPromoBanner(
             if (palette.dark) Color(0xFF6B5900) else Color.Transparent,
         )
         BannerTone.CRITICAL -> Triple(palette.critical, Color.White, Color.Transparent)
-        BannerTone.SUCCESS -> Triple(palette.success, Color.White, Color.Transparent)
+        BannerTone.SUCCESS -> Triple(MetaColors.SuccessAccessible, Color.White, Color.Transparent)
     }
     Row(
         modifier = modifier
@@ -194,12 +200,14 @@ fun MetaPillTabRow(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
+    val scrollable = tabs.size > 3
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(MetaShapes.pill)
             .background(palette.surfaceSoft, MetaShapes.pill)
             .border(1.dp, palette.hairlineSoft, MetaShapes.pill)
+            .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
             .padding(MetaSpace.xxs)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(MetaSpace.xxs),
@@ -207,20 +215,36 @@ fun MetaPillTabRow(
     ) {
         tabs.forEachIndexed { index, label ->
             val active = index == selected
+            val bg by animateColorAsState(
+                targetValue = if (active) palette.inkButton else Color.Transparent,
+                animationSpec = tween(
+                    durationMillis = if (MetaMotion.enabled()) MetaMotion.FAST_MS else 0,
+                    easing = MetaMotion.SmoothOut,
+                ),
+                label = "tab_bg",
+            )
+            val fg by animateColorAsState(
+                targetValue = if (active) palette.onInkButton else palette.ink2,
+                animationSpec = tween(
+                    durationMillis = if (MetaMotion.enabled()) MetaMotion.FAST_MS else 0,
+                    easing = MetaMotion.SmoothOut,
+                ),
+                label = "tab_fg",
+            )
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .then(if (scrollable) Modifier else Modifier.weight(1f))
                     .defaultMinSize(minHeight = 44.dp)
                     .clip(MetaShapes.pill)
-                    .background(if (active) palette.inkButton else Color.Transparent, MetaShapes.pill)
+                    .background(bg, MetaShapes.pill)
                     .selectable(selected = active, role = Role.Tab, onClick = { onSelect(index) })
-                    .padding(horizontal = MetaSpace.sm),
+                    .padding(horizontal = if (scrollable) MetaSpace.base else MetaSpace.sm),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
                     style = MetaType.bodySmBold,
-                    color = if (active) palette.onInkButton else palette.ink2,
+                    color = fg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -264,7 +288,7 @@ fun MetaPageColumn(
 }
 
 /**
- * Segmented pill progress indicator for onboarding and guided pairing flows ([currentStep] is 0-indexed).
+ * Slim continuous progress hairline for onboarding and guided pairing flows ([currentStep] is 0-indexed).
  */
 @Composable
 fun StepPillTrack(
@@ -276,6 +300,15 @@ fun StepPillTrack(
     if (totalSteps <= 0) return
     val palette = LocalPalette.current
     val active = currentStep.coerceIn(0, totalSteps - 1)
+    val targetFraction = (active + 1).toFloat() / totalSteps.toFloat()
+    val progress by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = tween(
+            durationMillis = if (MetaMotion.enabled()) MetaMotion.FAST_MS else 0,
+            easing = MetaMotion.SmoothOut,
+        ),
+        label = "step_progress",
+    )
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MetaSpace.xs)) {
         if (!label.isNullOrBlank()) {
             Text(
@@ -284,26 +317,20 @@ fun StepPillTrack(
                 color = palette.inkMuted,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MetaSpace.xxs),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(MetaShapes.pill)
+                .background(palette.hairlineSoft, MetaShapes.pill),
         ) {
-            for (i in 0 until totalSteps) {
-                val color = when {
-                    i < active -> palette.primary
-                    i == active -> palette.inkDeep
-                    else -> palette.hairlineSoft
-                }
-                val weight = if (i == active) 2f else 1f
-                Box(
-                    modifier = Modifier
-                        .weight(weight)
-                        .height(6.dp)
-                        .clip(MetaShapes.pill)
-                        .background(color, MetaShapes.pill),
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .fillMaxHeight()
+                    .clip(MetaShapes.pill)
+                    .background(palette.inkDeep, MetaShapes.pill),
+            )
         }
     }
 }

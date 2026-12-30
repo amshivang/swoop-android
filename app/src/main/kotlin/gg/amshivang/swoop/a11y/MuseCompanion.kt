@@ -8,8 +8,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import android.view.*
 import android.view.WindowManager.LayoutParams as Params
+import gg.amshivang.swoop.AvatarSize
 import gg.amshivang.swoop.R
 import gg.amshivang.swoop.avatar.*
 import gg.amshivang.swoop.core.cue.TalkPhase
@@ -35,6 +37,7 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
     private var lastOk = false
     private var lastAllowed = false
     private var lastWorking = false
+    private var lastLoggedGate: String? = null
     private var stopped = false
     private var intentionalHide = false
     private var retryCount = 0
@@ -97,9 +100,15 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
     }
 
     private fun scheduleRetry() {
-        if (stopped || intentionalHide || retryScheduled || retryCount >= MAX_RETRIES) return
+        if (stopped || intentionalHide || retryScheduled || retryCount >= MAX_RETRIES) {
+            if (retryCount >= MAX_RETRIES && !intentionalHide && !stopped) {
+                Log.w(TAG, "Giving up overlay attach after $MAX_RETRIES retries")
+            }
+            return
+        }
         retryCount++
         retryScheduled = true
+        Log.i(TAG, "Scheduling overlay retry $retryCount/$MAX_RETRIES in ${RETRY_DELAY_MS}ms")
         mainHandler.postDelayed(retryRunnable, RETRY_DELAY_MS)
     }
 
@@ -124,15 +133,23 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
         phase: TalkPhase = app.status.talk.value,
     ): Boolean = !stopped && allowed && !suppressed && (resident || phase != TalkPhase.IDLE) && MusePixel.available
 
-    private data class VisualState(val resident: Boolean, val phase: TalkPhase, val working: Boolean, val level: Float)
+    private data class VisualState(
+        val resident: Boolean,
+        val phase: TalkPhase,
+        val working: Boolean,
+        val level: Float,
+        val size: AvatarSize,
+    )
 
     fun start() {
         stopped = false
         intentionalHide = false
+        lastLoggedGate = null
         cancelRechecks()
         cancelRetry()
         resetRetry()
         screen.value = isScreenAwake()
+        Log.i(TAG, "start() awake=${screen.value} resident=${app.prefs.showAvatar.value}")
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -147,18 +164,26 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
             app.status.appInFront, app.prefs.policy) { agreed, paired, running, front, policy ->
             agreed && paired && running && !front && !policy.paused
         }
-        val visual = combine(app.prefs.showAvatar, app.status.talk, app.status.working, app.status.audioLevel) {
-            resident, phase, working, level -> VisualState(resident, phase, working, level)
+        val visual = combine(
+            app.prefs.showAvatar,
+            app.status.talk,
+            app.status.working,
+            app.status.audioLevel,
+            app.prefs.avatarSize,
+        ) { resident, phase, working, level, size ->
+            VisualState(resident, phase, working, level, size)
         }
         scope.launch {
             combine(allowed, screen, visual) { ok, awake, v ->
+                if (ok && !lastOk) resetRetry()
                 lastOk = ok
-                update(ok && awake, v.resident, v.phase, v.working, v.level)
+                update(ok && awake, v.resident, v.phase, v.working, v.level, v.size)
             }.collect()
         }
     }
 
     fun stop() {
+        Log.i(TAG, "stop()")
         stopped = true
         cancelRechecks()
         scope.cancel()
@@ -171,7 +196,10 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
         cancelRetry()
         resetRetry()
         removeCallbacks(longPress)
-        if (parent != null) runCatching { wm.removeViewImmediate(this) }
+        if (parent != null) {
+            runCatching { wm.removeViewImmediate(this) }
+                .onFailure { Log.w(TAG, "removeViewImmediate failed: ${it.javaClass.simpleName}: ${it.message}") }
+        }
     }
 
     /** Makes the floating avatar pass touches through synchronously during automated tap/swipe gestures. */
@@ -196,7 +224,16 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
                 done.countDown()
             }
         }
-        if (posted) runCatching { done.await(PASS_THROUGH_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
+        if (posted) {
+            try {
+                if (!done.await(PASS_THROUGH_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                    android.util.Log.w("MuseCompanion", "Timed out waiting for gesture pass-through update ($passThrough)")
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                android.util.Log.w("MuseCompanion", "Interrupted waiting for gesture pass-through update ($passThrough)")
+            }
+        }
     }
 
     private var look = MuseLook(MuseMode.IDLE)
@@ -206,13 +243,24 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
         phase: TalkPhase,
         working: Boolean,
         level: Float = app.status.audioLevel.value,
+        avatarSize: AvatarSize = app.prefs.avatarSize.value,
     ) {
         if (stopped) return
+        val wasAllowed = lastAllowed
         lastAllowed = allowed
         lastWorking = working
+        if (allowed && !wasAllowed) resetRetry()
         val active = phase != TalkPhase.IDLE
         if (!resident && tucked) setTucked(false)
         if (!active || resident) suppressed = false
+        val gateKey = "allowed=$allowed ok=$lastOk awake=${screen.value} agreed=${app.prefs.agreed.value} " +
+            "paired=${app.pairing.paired.value} running=${MuseLinkService.running.value} " +
+            "front=${app.status.appInFront.value} paused=${app.prefs.policy.value.paused} " +
+            "resident=$resident active=$active suppressed=$suppressed attached=${parent != null} size=$avatarSize"
+        if (gateKey != lastLoggedGate) {
+            lastLoggedGate = gateKey
+            Log.i(TAG, "update: $gateKey")
+        }
         if (!allowed || suppressed || (!resident && !active) || !MusePixel.available) return hide()
         intentionalHide = false
         val wasPeeking = peeking
@@ -236,7 +284,13 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
             else -> R.string.home_talk
         })
         val newFlags = flagsBase or if (working || gesturePassThrough) Params.FLAG_NOT_TOUCHABLE else 0
-        val newSize = dp(if (active) 124 else if (peeking) 48 else 84)
+        val newSize = dp(
+            when {
+                active -> avatarSize.overlayActiveDp
+                peeking -> avatarSize.overlayPeekDp
+                else -> avatarSize.overlayIdleDp
+            },
+        )
         val layoutChanged = parent == null || params.flags != newFlags ||
             params.width != newSize || params.height != newSize || wasPeeking != peeking
         params.flags = newFlags
@@ -246,18 +300,23 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
         if (parent == null) {
             try {
                 wm.addView(this, params)
+                Log.i(TAG, "wm.addView succeeded x=${params.x} y=${params.y} size=${params.width} flags=${params.flags}")
                 cancelRetry()
                 scheduleResetRetry()
-            } catch (_: WindowManager.BadTokenException) {
+            } catch (e: WindowManager.BadTokenException) {
+                Log.w(TAG, "wm.addView BadTokenException: ${e.message}")
                 scheduleRetry()
                 return // The service can lose its overlay token during unbind or screen transition.
-            } catch (_: SecurityException) {
+            } catch (e: SecurityException) {
+                Log.w(TAG, "wm.addView SecurityException: ${e.message}")
                 scheduleRetry()
                 return
-            } catch (_: WindowManager.InvalidDisplayException) {
+            } catch (e: WindowManager.InvalidDisplayException) {
+                Log.w(TAG, "wm.addView InvalidDisplayException: ${e.message}")
                 scheduleRetry()
                 return
-            } catch (_: IllegalStateException) {
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "wm.addView IllegalStateException: ${e.message}")
                 scheduleRetry()
                 return
             }
@@ -299,6 +358,7 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         mainHandler.removeCallbacks(resetRetryRunnable)
+        Log.i(TAG, "onDetachedFromWindow stopped=$stopped intentionalHide=$intentionalHide")
         if (!stopped && !intentionalHide && shouldShow(lastOk && screen.value && isScreenAwake())) {
             scheduleRetry()
         }
@@ -306,7 +366,15 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
 
     private fun refresh() {
         if (stopped) return
-        update(lastOk && screen.value, app.prefs.showAvatar.value, app.status.talk.value, app.status.working.value, app.status.audioLevel.value)
+        screen.value = isScreenAwake()
+        update(
+            lastOk && screen.value,
+            app.prefs.showAvatar.value,
+            app.status.talk.value,
+            app.status.working.value,
+            app.status.audioLevel.value,
+            app.prefs.avatarSize.value,
+        )
     }
 
     init {
@@ -395,6 +463,7 @@ internal class MuseCompanion(private val service: PilotAccessibilityService) : V
     }
 
     private companion object {
+        const val TAG = "MuseCompanion"
         const val PASS_THROUGH_TIMEOUT_MS = 500L
         val RECHECK_DELAYS_MS = longArrayOf(300L, 1000L, 2500L)
         const val RETRY_DELAY_MS = 500L

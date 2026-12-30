@@ -17,12 +17,15 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.ReaderException
 import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Offline QR code decoder using ZXing for camera frames and imported QR images. */
 object QrImageDecoder {
     private const val MAX_IMAGE_DIM = 2048
+    private const val MAX_IMAGE_BYTES = 16 * 1024 * 1024
 
     fun decodeFromBitmap(bitmap: Bitmap): String? {
         if (bitmap.width <= 0 || bitmap.height <= 0) return null
@@ -88,10 +91,36 @@ object QrImageDecoder {
         }
     }
 
+    private fun readBoundedBytes(context: Context, uri: Uri): ByteArray? {
+        val afd = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r") }.getOrNull()
+        if (afd != null) {
+            val length = afd.use { it.length }
+            if (length > MAX_IMAGE_BYTES) return null
+        }
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val toRead = minOf(buffer.size, MAX_IMAGE_BYTES + 1 - total)
+                    val n = stream.read(buffer, 0, toRead)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_IMAGE_BYTES) return@use null
+                    out.write(buffer, 0, n)
+                }
+                out.toByteArray()
+            }
+        }.getOrNull()
+    }
+
     private fun decodeBitmapFromUri(context: Context, uri: Uri): Bitmap? {
+        val bytes = readBoundedBytes(context, uri) ?: return null
+        if (bytes.isEmpty()) return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val decoded = runCatching {
-                val src = ImageDecoder.createSource(context.contentResolver, uri)
+                val src = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
                 ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                     decoder.isMutableRequired = false
@@ -108,7 +137,7 @@ object QrImageDecoder {
         }
         return runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
             var maxSide = maxOf(bounds.outWidth, bounds.outHeight)
@@ -119,7 +148,7 @@ object QrImageDecoder {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
         }.getOrNull()
     }
 }

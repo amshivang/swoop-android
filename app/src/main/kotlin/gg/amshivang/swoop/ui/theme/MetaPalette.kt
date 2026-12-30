@@ -23,6 +23,7 @@ object MetaColors {
     val OculusPurple = Color(0xFFA121CE)
 
     val Success = Color(0xFF31A24C)
+    val SuccessAccessible = Color(0xFF1A6D2F)
     val Attention = Color(0xFFF2A918)
     val Warning = Color(0xFFF7B928)
     val WarningBg = Color(0xFFFFE200)
@@ -99,7 +100,7 @@ data class Palette(
             radioSelected = MetaColors.RadioSelected,
             metaLink = MetaColors.MetaLink,
             oculusPurple = MetaColors.OculusPurple,
-            success = MetaColors.Success,
+            success = MetaColors.SuccessAccessible,
             attention = MetaColors.Attention,
             warning = MetaColors.Warning,
             warningBg = MetaColors.WarningBg,
@@ -132,7 +133,7 @@ data class Palette(
             radioSelected = Color(0xFF4C9AFF),
             metaLink = Color(0xFF7CA7FF),
             oculusPurple = MetaColors.OculusPurple,
-            success = MetaColors.Success,
+            success = Color(0xFF7BE894),
             attention = MetaColors.Attention,
             warning = MetaColors.Warning,
             warningBg = Color(0xFF3A3000),

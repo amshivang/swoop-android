@@ -10,6 +10,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class AvatarSize(
+    val homeDp: Int,
+    val overlayIdleDp: Int,
+    val overlayActiveDp: Int,
+    val overlayPeekDp: Int,
+) {
+    SMALL(homeDp = 148, overlayIdleDp = 64, overlayActiveDp = 96, overlayPeekDp = 40),
+    MEDIUM(homeDp = 196, overlayIdleDp = 84, overlayActiveDp = 124, overlayPeekDp = 48),
+    LARGE(homeDp = 240, overlayIdleDp = 108, overlayActiveDp = 148, overlayPeekDp = 56),
+}
+
 /** The owner's choices. Nothing secret lives here (pairing tokens are in [gg.amshivang.swoop.link.PairingStore]). */
 class AppPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -80,6 +91,25 @@ class AppPrefs(context: Context) {
         _agreed.value = agreed
     }
 
+    private val _avatarSize = MutableStateFlow(
+        AvatarSize.entries.firstOrNull { it.name == prefs.getString(AVATAR_SIZE, null) } ?: AvatarSize.MEDIUM,
+    )
+    val avatarSize: StateFlow<AvatarSize> = _avatarSize.asStateFlow()
+
+    fun setAvatarSize(size: AvatarSize) {
+        prefs.edit().putString(AVATAR_SIZE, size.name).apply()
+        _avatarSize.value = size
+    }
+
+    private val _displayScale = MutableStateFlow(prefs.getFloat(DISPLAY_SCALE, 1.0f).coerceIn(0.5f, 2.0f))
+    val displayScale: StateFlow<Float> = _displayScale.asStateFlow()
+
+    fun setDisplayScale(scale: Float) {
+        val clamped = scale.coerceIn(0.5f, 2.0f)
+        prefs.edit().putFloat(DISPLAY_SCALE, clamped).apply()
+        _displayScale.value = clamped
+    }
+
     private companion object {
         const val PAUSED = "paused"
         const val BLOCKED = "blocked_packages"
@@ -87,5 +117,7 @@ class AppPrefs(context: Context) {
         const val SHOULD_RUN = "should_run"
         const val SPEAK_REPLIES = "speak_replies"
         const val VOICE_SIDE_CHAT = "voice_side_chat"
+        const val AVATAR_SIZE = "avatar_size"
+        const val DISPLAY_SCALE = "display_scale"
     }
 }

@@ -17,13 +17,12 @@ class MacPipe : Closeable {
 
     fun acceptShell(): Boolean {
         val candidate = server.accept()
-        peer = candidate
         if (candidate.peerCredentials.uid != 2000) {
             candidate.close()
-            peer = null
             return false
         }
         candidate.soTimeout = 180_000
+        peer = candidate
         return true
     }
 

@@ -80,11 +80,15 @@ class MuseCursor(private val service: PilotAccessibilityService) {
         view?.invalidate()
     }
 
-    fun clear() {
-        main.removeCallbacksAndMessages(null)
+    private fun removeOverlay() {
         motion = null
         view?.let { runCatching { windows.removeViewImmediate(it) } }
         view = null
+    }
+
+    fun clear() {
+        main.removeCallbacksAndMessages(null)
+        removeOverlay()
     }
 
     private inner class Pointer : View(service) {
@@ -112,7 +116,7 @@ class MuseCursor(private val service: PilotAccessibilityService) {
             val now = SystemClock.uptimeMillis()
             val alpha = m.opacity(now)
             if (alpha <= 0f) {
-                main.post { if (motion === m) clear() }
+                main.post { if (motion === m) removeOverlay() }
                 return
             }
             getLocationOnScreen(origin)

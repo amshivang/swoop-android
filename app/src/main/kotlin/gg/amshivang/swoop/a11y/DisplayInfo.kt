@@ -12,6 +12,7 @@ import android.view.Display
 import android.view.WindowManager
 import android.view.WindowMetrics
 import androidx.annotation.RequiresApi
+import gg.amshivang.swoop.SwoopApp
 import gg.amshivang.swoop.core.command.Point
 
 /**
@@ -19,7 +20,7 @@ import gg.amshivang.swoop.core.command.Point
  * Android 11+ (API 30+) and `Display.getRealMetrics` on earlier releases.
  */
 class DisplayInfo(private val context: Context) {
-    fun density(): Float {
+    fun systemDensity(): Float {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             windowMetrics()?.density?.takeIf { it > 0f }?.let { return it }
         }
@@ -28,6 +29,13 @@ class DisplayInfo(private val context: Context) {
         }
         return legacyMetrics().density
     }
+
+    fun scaleFactor(): Float {
+        val app = context.applicationContext as? SwoopApp ?: return 1f
+        return app.prefs.displayScale.value.coerceIn(0.5f, 2.0f)
+    }
+
+    fun density(): Float = systemDensity() * scaleFactor()
 
     fun sizePx(): AndroidPoint {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

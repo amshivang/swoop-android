@@ -104,6 +104,27 @@ class PairingImportTest {
     }
 
     @Test
+    fun failedVerifyWithRotatedDoesNotOverwriteExistingPairing() = runBlocking {
+        val existing = record("acc-existing", "ref-existing")
+        assertTrue(app.swoop.pairing.saveNew(existing))
+
+        val rotated = record("acc-rotated-late", "ref-rotated-late")
+        val authResult = PairingImport.importBytes(app, validJson("acc-new", "ref-new"), newOnly = false) {
+            PairingCheck.Result.AuthFailed(rotated)
+        }
+        assertEquals(PairingImport.Result.AuthFailed, authResult)
+        assertTrue(app.swoop.pairing.paired.value)
+        assertEquals(existing, app.swoop.pairing.load())
+
+        val netResult = PairingImport.importBytes(app, validJson("acc-new2", "ref-new2"), newOnly = true) {
+            PairingCheck.Result.NoNetwork(rotated)
+        }
+        assertEquals(PairingImport.Result.NoNetwork, netResult)
+        assertTrue(app.swoop.pairing.paired.value)
+        assertEquals(existing, app.swoop.pairing.load())
+    }
+
+    @Test
     fun saveNewFailureWhenAlreadyPairedReturnsStorageAndPreservesExisting() = runBlocking {
         val first = record("acc-first", "ref-first")
         assertTrue(app.swoop.pairing.saveNew(first))

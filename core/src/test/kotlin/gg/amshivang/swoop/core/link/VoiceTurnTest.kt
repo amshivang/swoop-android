@@ -150,4 +150,26 @@ class VoiceTurnTest {
         job.cancel()
         assertEquals(sub.streamId, vm.resets.receive(), "closeStream sends reset under NonCancellable")
     }
+
+    @Test fun oversizedUnterminatedLineStopsSubscription() = runTest {
+        val (vm, session) = connected()
+        val outcome = async { VoiceTurn(session, {}, {}, nowMs = { testScheduler.currentTime }).run(chat, "node", ShortArray(16)) }
+        val sub = vm.requests.receive()
+        vm.sendFrame(MuseServiceFrame(sub.streamId, Payload.Response(MuseApplicationResponse(200))))
+        val note = vm.requests.receive()
+        vm.sendFrame(MuseServiceFrame(note.streamId, Payload.Response(MuseApplicationResponse(200, body = ack.encodeToByteArray(), endBody = true))))
+        val half = ByteArray(VoiceTurn.MAX_LINE_BYTES / 2) { 'a'.code.toByte() }
+        vm.sendFrame(MuseServiceFrame(sub.streamId, Payload.Body(MuseBodyChunk(half, false))))
+        vm.sendFrame(MuseServiceFrame(sub.streamId, Payload.Body(MuseBodyChunk(half + 'b'.code.toByte(), false))))
+        assertEquals(VoiceTurn.Outcome.NoReply, outcome.await())
+        assertEquals(sub.streamId, vm.resets.receive())
+        assertTrue(testScheduler.currentTime < VoiceTurn.REPLY_TIMEOUT_MS, "stopped without waiting for reply timeout")
+
+        val initial = async { VoiceTurn(session, {}, {}, nowMs = { testScheduler.currentTime }).run(chat, "node", ShortArray(16)) }
+        val sub2 = vm.requests.receive()
+        val tooBig = ByteArray(VoiceTurn.MAX_LINE_BYTES + 1) { 'a'.code.toByte() }
+        vm.sendFrame(MuseServiceFrame(sub2.streamId, Payload.Response(MuseApplicationResponse(200, body = tooBig, endBody = false))))
+        assertEquals(VoiceTurn.Outcome.Failed(VoiceTurn.Failure.SUBSCRIBE, 200), initial.await())
+        assertEquals(sub2.streamId, vm.resets.receive())
+    }
 }

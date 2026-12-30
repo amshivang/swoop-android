@@ -43,18 +43,33 @@ internal class SideStreams {
         handlers[sid]?.let { it(frame); return }
         val waiting = pending[sid] ?: return
         when (val p = frame.payload) {
-            is Payload.Response -> {
+            is Payload.Response -> synchronized(waiting) {
+                if (waiting.reply.isCompleted) return
                 waiting.status = p.response.status
-                waiting.body.write(p.response.body)
+                if (!append(sid, waiting, p.response.body)) return
                 if (p.response.endBody) waiting.finish()
             }
-            is Payload.Body -> {
-                waiting.body.write(p.chunk.data)
+            is Payload.Body -> synchronized(waiting) {
+                if (waiting.reply.isCompleted) return
+                if (!append(sid, waiting, p.chunk.data)) return
                 if (p.chunk.endBody) waiting.finish()
             }
-            is Payload.Reset -> waiting.reply.complete(null)
+            is Payload.Reset -> {
+                pending.remove(sid, waiting)
+                waiting.reply.complete(null)
+            }
             is Payload.Request, null -> Unit
         }
+    }
+
+    private fun append(sid: Long, waiting: PendingReply, chunk: ByteArray): Boolean {
+        if (chunk.size > MAX_BODY_BYTES - waiting.body.size()) {
+            pending.remove(sid, waiting)
+            waiting.reply.complete(null)
+            return false
+        }
+        waiting.body.write(chunk)
+        return true
     }
 
     /** The session ended: every waiting request gets null. */
@@ -62,5 +77,9 @@ internal class SideStreams {
         pending.values.forEach { it.reply.complete(null) }
         pending.clear()
         handlers.clear()
+    }
+
+    companion object {
+        const val MAX_BODY_BYTES = 1_048_576
     }
 }

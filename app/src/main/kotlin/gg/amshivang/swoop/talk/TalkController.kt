@@ -103,6 +103,7 @@ class TalkController(
         val note = try {
             audio.requestAudioFocus(listenFocus)
             Tones.listen()
+            recorder.reset()
             status.talk.value = TalkPhase.LISTENING
             recorder.record { level ->
                 if (turns.get() == id) status.audioLevel.value = level
@@ -114,27 +115,34 @@ class TalkController(
         if (!note.heardSpeech) return tell(R.string.talk_nothing_heard)
         status.talk.value = TalkPhase.SENDING
         status.heard.value = ""
+        val speakLock = Any()
         val speakJobs = mutableListOf<Job>()
         val outcome = coroutineScope {
             VoiceTurn(
                 session = live,
                 onHeard = { heard ->
-                    status.heard.value = heard
-                    if (turns.get() == id && status.talk.value == TalkPhase.SENDING) status.talk.value = TalkPhase.THINKING
+                    if (turns.get() == id) {
+                        status.heard.value = heard
+                        if (status.talk.value == TalkPhase.SENDING) status.talk.value = TalkPhase.THINKING
+                    }
                 },
                 onReply = { text ->
-                    status.reply.value = text
+                    if (turns.get() == id) {
+                        status.reply.value = text
+                        status.talk.value = TalkPhase.ANSWERING
+                    }
                     onReply(text)
-                    if (turns.get() == id) status.talk.value = TalkPhase.ANSWERING
                     if (app.prefs.speakReplies.value) {
-                        speakJobs += launch {
+                        val job = launch {
                             runCatching { speaker.speak(text) }
                         }
+                        synchronized(speakLock) { speakJobs += job }
                     }
                 },
             ).run(chat, node, note.pcm)
         }
-        speakJobs.forEach { it.join() }
+        val jobs = synchronized(speakLock) { speakJobs.toList() }
+        jobs.forEach { it.join() }
         if (outcome is VoiceTurn.Outcome.Failed) tell(R.string.talk_failed)
         if (speaker.speaking.value) {
             withTimeoutOrNull(MAX_SPEAK_WAIT_MS) { speaker.speaking.first { !it } } ?: speaker.stop()

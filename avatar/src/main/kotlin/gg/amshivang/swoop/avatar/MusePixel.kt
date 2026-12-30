@@ -20,12 +20,19 @@ object MusePixel {
 
     private val engines = Array(Renderer.entries.size) { MusePixelEngine() }
 
-    /** One frame into [out] (SIZE × SIZE, ARGB, transparent background for OVERLAY). */
-    fun render(renderer: Renderer, pose: MusePose, out: IntArray): Boolean {
+    /** One frame into [out] (SIZE × SIZE, ARGB, optional [backgroundRgb] tint and transparent background). */
+    fun render(
+        renderer: Renderer,
+        pose: MusePose,
+        out: IntArray,
+        transparentBg: Boolean = renderer == Renderer.OVERLAY,
+        backgroundRgb: Int? = null,
+    ): Boolean {
         require(out.size >= SIZE * SIZE)
         val engine = engines[renderer.ordinal]
         synchronized(engine) {
-            engine.render(pose, out, transparentBg = renderer == Renderer.OVERLAY)
+            if (backgroundRgb != null) engine.setBackground(backgroundRgb)
+            engine.render(pose, out, transparentBg = transparentBg)
         }
         return true
     }
@@ -37,19 +44,31 @@ object MusePixel {
 
 /** Portraits per look, painted once. */
 internal object MuseStills {
-    private val cache = HashMap<Pair<MuseLook, Boolean>, IntArray>()
+    private data class Key(val look: MuseLook, val happy: Boolean, val transparentBg: Boolean, val backgroundRgb: Int?)
+    private val cache = HashMap<Key, IntArray>()
 
     @Synchronized
-    fun frame(look: MuseLook, happy: Boolean): IntArray? {
+    fun frame(
+        look: MuseLook,
+        happy: Boolean,
+        transparentBg: Boolean = false,
+        backgroundRgb: Int? = null,
+    ): IntArray? {
         if (!MusePixel.available) return null
-        val key = look.copy(level = null) to happy
+        val key = Key(look.copy(level = null), happy, transparentBg, backgroundRgb)
         cache[key]?.let { return it }
         val pose = MusePose.still(look, if (happy) 1f else 0f)
         val out = IntArray(MusePixel.SIZE * MusePixel.SIZE)
         // The renderer blends its colours over time: 2.4 s of frames lets a portrait settle on its mode's palette.
         for (back in SETTLE_FRAMES downTo 0) {
             val shift = back * FRAME_S
-            MusePixel.render(MusePixel.Renderer.STILL, pose.copy(time = pose.time - shift, modeTime = pose.modeTime - shift), out)
+            MusePixel.render(
+                MusePixel.Renderer.STILL,
+                pose.copy(time = pose.time - shift, modeTime = pose.modeTime - shift),
+                out,
+                transparentBg = transparentBg,
+                backgroundRgb = backgroundRgb,
+            )
         }
         cache[key] = out
         return out

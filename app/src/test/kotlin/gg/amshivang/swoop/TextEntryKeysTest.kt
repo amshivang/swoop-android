@@ -117,16 +117,25 @@ class TextEntryKeysTest {
 
     @Test
     fun textEntryPasteMarksSensitiveAndClearsClipboardForPasswords() {
+        assertPasteClearsClipboard(isPassword = true, value = "hunter2")
+    }
+
+    @Test
+    fun textEntryPasteClearsClipboardForNonPasswords() {
+        assertPasteClearsClipboard(isPassword = false, value = "hello world")
+    }
+
+    private fun assertPasteClearsClipboard(isPassword: Boolean, value: String) {
         val actions = mutableListOf<Pair<Int, Bundle?>>()
-        val node = recordingNode(actions, isPassword = true)
+        val node = recordingNode(actions, isPassword = isPassword)
         val entry = TextEntry(service)
         val clipboard = service.getSystemService(ClipboardManager::class.java)
-        val field = TextField("", 0, 0, password = true, ref = node)
+        val field = TextField("", 0, 0, password = isPassword, ref = node)
 
         // TextEntry.paste switches to Dispatchers.Main; idle the main Looper while waiting on Dispatchers.Default.
         val scope = CoroutineScope(Dispatchers.Default)
         val deferred = scope.async {
-            entry.paste(field, "hunter2", replaceAll = false)
+            entry.paste(field, value, replaceAll = false)
         }
         val deadline = System.nanoTime() + 5_000_000_000L
         while (!deferred.isCompleted && System.nanoTime() < deadline) {

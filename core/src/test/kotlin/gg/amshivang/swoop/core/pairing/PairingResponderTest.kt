@@ -13,7 +13,7 @@ import gg.amshivang.swoop.core.muse.P256KeyPair
 import gg.amshivang.swoop.core.muse.hex
 import gg.amshivang.swoop.core.muse.string
 import gg.amshivang.swoop.core.pairing.PairingResponder.Outgoing
-import kotlin.random.Random
+import java.util.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

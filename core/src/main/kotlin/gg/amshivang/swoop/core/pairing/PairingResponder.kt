@@ -17,7 +17,8 @@ import gg.amshivang.swoop.core.muse.MuseServerHosts
 import gg.amshivang.swoop.core.muse.MuseVmSelector
 import gg.amshivang.swoop.core.muse.P256KeyPair
 import gg.amshivang.swoop.core.muse.string
-import kotlin.random.Random
+import java.security.SecureRandom
+import java.util.Random
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -156,11 +157,13 @@ class PairingResponder(
             })))
         }
 
+        private val secureRandom = SecureRandom()
+
         /**
          * A fresh identity for one pairing: a locally administered MAC `02:ad:70:xx:xx:xx`, `gadget-xxxxxx`, and the
          * app version as firmware version, as the Mac script makes them.
          */
-        fun newSession(sdkToken: String, appVersion: String, random: Random = Random.Default): MusePairingSession {
+        fun newSession(sdkToken: String, appVersion: String, random: Random = secureRandom): MusePairingSession {
             val hex6 = "%06x".format(random.nextInt(0x1000000))
             val mac = "02:ad:70:${hex6.substring(0, 2)}:${hex6.substring(2, 4)}:${hex6.substring(4, 6)}"
             return MusePairingSession("gadget-$hex6", "hatch-link:$mac", mac, appVersion, sdkToken)

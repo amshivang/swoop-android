@@ -39,15 +39,15 @@
     <string name="work_working">Muse is working…</string>
     <string name="work_working_body">Muse is using your phone. Tap Stop to end it.</string>
     <string name="result_reply_title">Muse</string>
-    <string name="result_done">Done ✓</string>
+    <string name="result_done">Done</string>
     <string name="result_done_body">Muse finished on your phone</string>
-    <string name="result_stopped">Stopped ✕</string>
+    <string name="result_stopped">Stopped</string>
     <string name="result_stopped_body">Muse\'s operation stopped</string>
 
     <string name="next">Next</string>
     <string name="skip">Skip</string>
     <string name="back">Back</string>
-    <string name="done_mark">Done ✓</string>
+    <string name="done_mark">Done</string>
     <string name="open_settings">Open settings</string>
     <string name="open_app_info">Open App info</string>
     <string name="allow">Allow</string>
@@ -76,7 +76,7 @@
     <string name="step_battery_title">Keep running in the background</string>
     <string name="step_battery_body">To stay connected while the screen is off, switch the list to “All apps”, choose Swoop, then select “Don\'t optimise” or “Unrestricted”. This may use more battery.</string>
     <string name="step_pair_title">Pair with Muse</string>
-    <string name="step_pair_body">Choose Mac or Windows to scan a Muse Pair QR code. USB, Bluetooth and file import are also available.</string>
+    <string name="step_pair_body">Choose Windows or Mac to pair Swoop Android by QR code.</string>
     <string name="step_button_title">Your Muse avatar</string>
     <string name="step_button_body">Tap Muse to talk. Hold to hide. Drag to either edge to tuck Muse away, then tap the face to bring it back. Use the MUSE Quick Settings tile to show or hide the avatar.</string>
     <string name="step_button_avatar_title">Floating avatar</string>
@@ -90,7 +90,7 @@
     <string name="start">Start</string>
 
     <string name="home_talk">Talk</string>
-    <string name="home_details">Details</string>
+    <string name="home_details">Settings</string>
     <string name="home_setup">Setup</string>
     <string name="home_pause">Pause Muse\'s access</string>
     <string name="home_running">Link running</string>
@@ -98,7 +98,7 @@
     <string name="home_muse">Muse: %1$s</string>
     <string name="home_banner_close">Close</string>
 
-    <string name="details_title">Details</string>
+    <string name="details_title">Settings</string>
     <string name="details_setup">Setup</string>
     <string name="details_commands">Last commands</string>
     <string name="details_no_commands">No commands yet</string>
@@ -166,27 +166,26 @@
     <string name="setup_pair_action">Choose how to pair</string>
     <string name="payment_stop_title">Swoop stopped for PayPay</string>
     <string name="payment_stop_body">After payment, tap here and turn Swoop back on in Accessibility.</string>
-    <string name="qr_choose">Which computer will you use for Muse Pair?</string>
-    <string name="qr_method_mac_desc">Use Muse Pair on macOS and scan the QR code</string>
-    <string name="qr_method_win_desc">Use Muse Pair on Windows and scan the QR code</string>
-    <string name="qr_other">USB, Bluetooth or pairing file</string>
-    <string name="qr_method_manual_desc">Pair via Mac USB relay, Bluetooth LE, or JSON file</string>
+    <string name="qr_choose">Which computer will you use for Swoop Android pairing?</string>
+    <string name="qr_method_mac_desc">Download Swoop Muse Pair on macOS and scan the QR code</string>
+    <string name="qr_method_win_desc">Download Swoop Muse Pair on Windows and scan the QR code</string>
     <string name="qr_step_count" translatable="false">%1$02d / 03</string>
-    <string name="qr_step_download">Open Muse Pair</string>
-    <string name="qr_step_link">Choose “Swoop” &amp; pair</string>
+    <string name="qr_step_download">Open Swoop Android</string>
+    <string name="qr_step_link">Pair with Swoop Android</string>
     <string name="qr_step_scan">Scan from this phone</string>
-    <string name="qr_download">On %1$s, download Muse Pair (%2$s) from the link below. Turn Bluetooth on, open Muse Pair, and choose “Swoop”.</string>
+    <string name="qr_download_mac">On Mac, download Swoop Muse Pair (%1$s) from GitHub below, drag it to Applications, and open Swoop Android pairing. On first launch, right-click the app and click Open.</string>
+    <string name="qr_download_win">On Windows, download Swoop Muse Pair (%1$s) from GitHub below. Turn Bluetooth on and open Swoop Android pairing. Because it is unsigned, click More info → Run anyway on SmartScreen and Yes on UAC.</string>
     <string name="qr_copy_link">Copy download link</string>
-    <string name="qr_copied">Link copied ✓</string>
-    <string name="qr_link">On the “Swoop” screen in Muse Pair, enter your SDK token (mgst_…) — Muse Pair includes a link to get one, or use the link below. Then open Muse → Settings → Devices and add the device shown by Muse Pair. Once pairing finishes, a QR code appears on your computer.</string>
-    <string name="qr_scan_body">Point your camera at the QR code shown by Muse Pair on your computer.</string>
+    <string name="qr_copied">Link copied</string>
+    <string name="qr_link">Enter your SDK token (mgst_…) from the link below inside Swoop Muse Pair, then open Muse → Settings → Devices and add the device shown on your computer (choose “Use current connection” on Wi-Fi if asked). Once pairing finishes, a QR code appears on your computer.</string>
+    <string name="qr_scan_body">Point your camera at the QR code shown on your computer.</string>
     <string name="qr_private">Scan only the code on your own computer. It contains account credentials. Do not share it or take a screenshot.</string>
     <string name="qr_scan">Scan QR code</string>
     <string name="qr_downloading">Preparing QR scanner…</string>
     <string name="qr_error">Scanner unavailable. Try the built-in camera scanner, pick a QR image, or paste the QR JSON below.</string>
     <string name="qr_gms_fallback_notice">Google Play Services scanner is unavailable here — switched to built-in CameraX scanner.</string>
     <string name="qr_camerax_scan">Use built-in camera scanner</string>
-    <string name="qr_camerax_hint">Frame the Muse Pair QR code inside the camera view. Works without Google Play Services.</string>
+    <string name="qr_camerax_hint">Frame the Swoop Pair QR code inside the camera view. Works without Google Play Services.</string>
     <string name="qr_camerax_permission">Camera permission is needed for the built-in QR scanner.</string>
     <string name="qr_camerax_allow">Allow camera</string>
     <string name="qr_camerax_close">Close camera</string>

@@ -5,12 +5,15 @@ package gg.amshivang.swoop.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -120,6 +123,7 @@ internal fun QrCameraScanner(
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnScanned by rememberUpdatedState(onScanned)
+    val latestEnabled by rememberUpdatedState(enabled)
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
     val previewView = remember {
         PreviewView(context).apply {
@@ -136,6 +140,8 @@ internal fun QrCameraScanner(
         val future = ProcessCameraProvider.getInstance(context)
         val mainExecutor = ContextCompat.getMainExecutor(context)
         var provider: ProcessCameraProvider? = null
+        var disposed = false
+        val buffers = DecodeBuffers()
         val reader = MultiFormatReader().apply {
             setHints(
                 mapOf(
@@ -145,8 +151,10 @@ internal fun QrCameraScanner(
             )
         }
         val listener = Runnable {
+            if (disposed) return@Runnable
             runCatching {
                 val cameraProvider = future.get()
+                if (disposed) return@runCatching
                 provider = cameraProvider
                 if (!cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
                     cameraFailed = true
@@ -155,17 +163,31 @@ internal fun QrCameraScanner(
                 val preview = Preview.Builder().build().apply {
                     surfaceProvider = previewView.surfaceProvider
                 }
+                val resolutionSelector = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(1280, 720),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                        ),
+                    )
+                    .build()
                 val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(resolutionSelector)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                     .build()
                 analysis.setAnalyzer(analyzerExecutor) { image ->
-                    decodeProxy(image, reader)?.let { code ->
-                        if (enabled && delivered.compareAndSet(false, true)) {
+                    if (!latestEnabled) {
+                        image.close()
+                        return@setAnalyzer
+                    }
+                    decodeProxy(image, reader, buffers)?.let { code ->
+                        if (latestEnabled && delivered.compareAndSet(false, true)) {
                             mainExecutor.execute { latestOnScanned(code) }
                         }
                     }
                 }
+                if (disposed) return@runCatching
                 cameraProvider.unbindAll()
                 cameraProvider.bindToLifecycle(
                     lifecycleOwner,
@@ -174,11 +196,12 @@ internal fun QrCameraScanner(
                     analysis,
                 )
             }.onFailure {
-                cameraFailed = true
+                if (!disposed) cameraFailed = true
             }
         }
         future.addListener(listener, mainExecutor)
         onDispose {
+            disposed = true
             runCatching { provider?.unbindAll() }
             analyzerExecutor.shutdown()
         }
@@ -213,7 +236,23 @@ internal fun QrCameraScanner(
     }
 }
 
-private fun decodeProxy(image: ImageProxy, reader: MultiFormatReader): String? {
+/** Reusable Y-plane scratch buffers owned exclusively by the single-threaded analyzer executor. */
+private class DecodeBuffers {
+    private var yBytes = ByteArray(0)
+    private var rowBuffer = ByteArray(0)
+
+    fun y(size: Int): ByteArray {
+        if (yBytes.size < size) yBytes = ByteArray(size)
+        return yBytes
+    }
+
+    fun row(size: Int): ByteArray {
+        if (rowBuffer.size < size) rowBuffer = ByteArray(size)
+        return rowBuffer
+    }
+}
+
+private fun decodeProxy(image: ImageProxy, reader: MultiFormatReader, buffers: DecodeBuffers): String? {
     try {
         if (image.planes.isEmpty()) return null
         val yPlane = image.planes[0]
@@ -224,11 +263,12 @@ private fun decodeProxy(image: ImageProxy, reader: MultiFormatReader): String? {
         val pixelStride = yPlane.pixelStride
         val buffer = yPlane.buffer
         buffer.rewind()
-        val yBytes = ByteArray(w * h)
+        val ySize = w * h
+        val yBytes = buffers.y(ySize)
         if (pixelStride == 1 && rowStride == w) {
-            buffer.get(yBytes, 0, minOf(buffer.remaining(), yBytes.size))
+            buffer.get(yBytes, 0, minOf(buffer.remaining(), ySize))
         } else {
-            val rowBuffer = ByteArray(rowStride)
+            val rowBuffer = buffers.row(rowStride)
             for (y in 0 until h) {
                 val remaining = buffer.remaining()
                 if (remaining <= 0) break

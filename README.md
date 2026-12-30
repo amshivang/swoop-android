@@ -17,13 +17,14 @@ Swoop has no server of its own. Voice, screen trees, and screenshots go only to 
 - `app/` — Android app (`gg.amshivang.swoop`): Jetpack Compose UI, Accessibility Service, link service, voice controls, and pairing flows
 - `core/` — Pure Kotlin/JVM library: Muse protocol, Noise XX transport, gadget link session, command dispatch, and plan execution (no Android imports)
 - `avatar/` — Pure-Kotlin 64x64 procedural avatar renderer and pose clock (no NDK or native `.so` libraries)
-- `mac-relay/` — Small macOS Swift Bluetooth LE relay for USB-tethered pairing
+- `macos-pair/` — Native Universal (`arm64` + `x86_64`) SwiftUI macOS app (**Swoop Muse Pair**) with built-in QR PNG export
+- `mac-relay/` — Small macOS Swift Bluetooth LE relay helper
 
 Requires Android 8.0 (API 26) or newer. Built against Android SDK 36 (`compileSdk = 36`, `targetSdk = 36`).
 
 ## Install
 
-Download `swoop-android-v1.0.0.apk` and `SHA256SUMS.txt` from [Releases](https://github.com/amshivang/swoop-android/releases) (`v1.0.0`, debug-signed for sideloading).
+Download `swoop-android-v1.1.0.apk` and `SHA256SUMS.txt` from [Releases](https://github.com/amshivang/swoop-android/releases/latest) (`v1.1.0`, debug-signed for sideloading).
 
 Verify the checksum before installing:
 
@@ -31,16 +32,16 @@ Verify the checksum before installing:
 sha256sum -c SHA256SUMS.txt
 ```
 
-Expected SHA-256 for `swoop-android-v1.0.0.apk`:
+Expected SHA-256 for `swoop-android-v1.1.0.apk`:
 
 ```sh
-4e73fd988bc7427a608913e1057a40db605244a3d20dd6555549973991c19b49
+fc0ab234e7c2289dc4772d59162aec9d48dd347f2ee9081bdfe1f0f25331aa88
 ```
 
-Install over ADB if you prefer:
+Install over ADB if you prefer (future APKs signed with the same key update in place without losing pairing or settings):
 
 ```sh
-adb install swoop-android-v1.0.0.apk
+adb install -r swoop-android-v1.1.0.apk
 ```
 
 On Android 13 and newer, sideloaded apps have restricted Accessibility settings by default. If the Swoop toggle is greyed out in Accessibility settings:
@@ -53,20 +54,20 @@ On Android 13 and newer, sideloaded apps have restricted Accessibility settings 
 
 On first launch, Swoop walks through nine short steps: Welcome, Disclosure (consent is required before opening system settings), Accessibility, Microphone, Notifications, Battery, Pairing, Shortcut button, and Start.
 
-After setup, the Home screen shows current link status, a floating avatar toggle, a pause/resume switch, and the last conversation. Open the details screen for three tabs:
+After setup, the Home screen keeps things focused on Talk/Stop, the Floating avatar toggle, and the Link toggle. Open **Settings** for five tabs:
 
-- **Overview** — connection status, spoken replies, floating avatar, new voice chat, and forgetting the current pairing
-- **Diagnostics** — capability checks (Accessibility, screenshots, IME typing, pure-Kotlin 64x64 avatar engine, display metrics) and an interactive tap and type self-test
+- **Setup** — manage services and permissions (including turning off Accessibility and forgetting the pairing)
+- **Overview** — connection status, pause/resume, spoken replies, avatar size (Small / Medium / Large), new voice chat, and last conversation
 - **Privacy** — search installed apps and manage blocked apps
+- **Diagnostics** — capability checks, Display metrics scaling options, interactive tap & type self-test, and command trace
+- **About** — creator info, version, GitHub links, and **Check for updates**
 
 ## Pair with Muse
 
-Pick whichever method fits your setup:
+Pick your computer to pair Swoop Android by QR code:
 
-- **Swoop Muse Pair QR ([Windows — Swoop Muse Pair](https://github.com/amshivang/swoop-android/releases/download/v1.0.0/Swoop-Muse-Pair.exe) or [macOS](https://museearth.ai/download/muse-pair))** — on Windows, download `Swoop-Muse-Pair.exe` from [Releases](https://github.com/amshivang/swoop-android/releases/tag/v1.0.0) (see [Swoop Muse Pair (Windows)](#swoop-muse-pair-windows) below for what it does and the SmartScreen warning). On macOS, download `Muse-Pair-macOS.dmg`. Enter your SDK token (`mgst_...`) from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens), add the gadget in Muse, and scan the QR code. Swoop tries the Google Play Services barcode scanner first and falls back to a built-in CameraX + ZXing scanner when Play Services is unavailable. You can also pick a QR image or paste the QR JSON payload directly.
-- **Mac USB relay** — connect the phone over USB and run `mac-relay/start.command` on a Mac with Bluetooth so the Mac advertises `MG-mac` on the phone's behalf.
-- **Bluetooth LE (second device)** — paste your SDK token (`mgst_...`), allow Nearby devices, and add the gadget from Muse on another phone or tablet.
-- **Pairing JSON file** — import an existing pairing JSON record directly.
+- **Windows ([Swoop Muse Pair](https://github.com/amshivang/swoop-android/releases/latest/download/Swoop-Muse-Pair.exe))** — download `Swoop-Muse-Pair.exe` from [Releases](https://github.com/amshivang/swoop-android/releases/latest) (see [Swoop Muse Pair (Windows)](#swoop-muse-pair-windows) below for what it does and the SmartScreen warning). Enter your SDK token (`mgst_...`) from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens), add the gadget in Muse, and scan the QR code. Swoop tries the Google Play Services barcode scanner first and falls back to a built-in CameraX + ZXing scanner when Play Services is unavailable. You can also pick a QR image or paste the QR JSON payload directly.
+- **Mac ([Swoop Muse Pair](https://github.com/amshivang/swoop-android/releases/latest/download/Swoop-Pair-macOS.dmg))** — download `Swoop-Pair-macOS.dmg` from [Releases](https://github.com/amshivang/swoop-android/releases/latest) (see [Swoop Muse Pair (macOS)](#swoop-muse-pair-macos) below for what it does, Save QR, and the first-launch Gatekeeper note). Enter your SDK token (`mgst_...`), pair in the official Muse app, and scan or save the QR code.
 
 Treat pairing QR codes and JSON payloads as account credentials. Do not share them.
 
@@ -82,7 +83,7 @@ Treat pairing QR codes and JSON payloads as account credentials. Do not share th
 
 ### Download
 
-Download [Swoop-Muse-Pair.exe](https://github.com/amshivang/swoop-android/releases/download/v1.0.0/Swoop-Muse-Pair.exe) from [Releases (`v1.0.0`)](https://github.com/amshivang/swoop-android/releases/tag/v1.0.0).
+Download [Swoop-Muse-Pair.exe](https://github.com/amshivang/swoop-android/releases/latest/download/Swoop-Muse-Pair.exe) from [Releases](https://github.com/amshivang/swoop-android/releases/latest).
 
 Verify the checksum on Windows PowerShell before running:
 
@@ -112,6 +113,45 @@ Only download `Swoop-Muse-Pair.exe` from this repository's official Releases pag
 3. Follow the on-screen steps in the official Muse app on your phone (choose **Use current connection** on the Wi-Fi screen).
 4. Once the QR code appears, scan it inside Swoop Android.
 
+## Swoop Muse Pair (macOS)
+
+### What it does
+
+- Native Universal (`arm64` + `x86_64`) SwiftUI app (`macos-pair/`) built in English for Swoop Android pairing
+- Advertises your Mac over Bluetooth LE using your Muse SDK token (`mgst_...`) so the official Muse mobile app can pair with it
+- Displays the pairing QR code on screen and includes a **Save QR** button to export it as a PNG file
+- No external relay script required
+
+### Download
+
+Download [Swoop-Pair-macOS.dmg](https://github.com/amshivang/swoop-android/releases/latest/download/Swoop-Pair-macOS.dmg) from [Releases](https://github.com/amshivang/swoop-android/releases/latest).
+
+Verify the checksum on macOS Terminal before opening:
+
+```sh
+shasum -a 256 Swoop-Pair-macOS.dmg
+```
+
+Expected SHA-256 for `Swoop-Pair-macOS.dmg`:
+
+```sh
+67b8746b95e208493bdd9d655cd348360478aabc7f04aee77761aa62e99abf80
+```
+
+### macOS Gatekeeper notice
+
+Because `Swoop-Pair-macOS.dmg` is ad-hoc signed rather than notarized with an Apple Developer ID:
+
+1. Open `Swoop-Pair-macOS.dmg` and drag **Swoop Muse Pair** to **Applications**.
+2. On first launch, **right-click** the app in Applications and click **Open** (confirm **Open** in the dialog).
+3. If macOS still blocks launch, remove the quarantine attribute in Terminal:
+
+```sh
+xattr -cr "/Applications/Swoop Muse Pair.app"
+```
+
+Only download `Swoop-Pair-macOS.dmg` from this repository's official Releases page.
+
 ## Build from source
 
 Requirements:
@@ -132,7 +172,7 @@ Debug APKs are written to `app/build/outputs/apk/debug/app-debug.apk`. Release b
 
 ## Tests
 
-Run all unit and screenshot tests across `:core`, `:avatar`, and `:app` (278 tests total):
+Run all unit and screenshot tests across `:core`, `:avatar`, and `:app` (275+ unit tests):
 
 ```sh
 ./gradlew test

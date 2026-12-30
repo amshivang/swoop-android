@@ -8,7 +8,7 @@ package gg.amshivang.swoop.core.muse
 import gg.amshivang.swoop.core.muse.MuseProto.WIRE_DELIMITED
 import gg.amshivang.swoop.core.muse.MuseProto.WIRE_VARINT
 import java.io.ByteArrayOutputStream
-import kotlin.random.Random
+import java.security.SecureRandom
 
 /** One chunk of a message as it travels inside a Noise transport message. u32 fields are kept in a [Long]. */
 class MuseNoiseFrame(val chunkId: Long, val chunkIndex: Long, val totalChunks: Long, val payload: ByteArray) {
@@ -25,6 +25,7 @@ class MuseNoiseFrame(val chunkId: Long, val chunkIndex: Long, val totalChunks: L
         const val MAX_ASSEMBLY_BYTES = 16 * 1024 * 1024
         const val MAX_PENDING_ASSEMBLIES = 16
         const val ASSEMBLY_EXPIRY_MS = 60_000L
+        private val secureRandom = SecureRandom()
 
         /** A frame without `total_chunks` is a whole message, so the field defaults to 1. */
         fun decode(data: ByteArray): MuseNoiseFrame {
@@ -46,7 +47,7 @@ class MuseNoiseFrame(val chunkId: Long, val chunkIndex: Long, val totalChunks: L
             return MuseNoiseFrame(chunkId, chunkIndex, totalChunks, payload)
         }
 
-        fun split(data: ByteArray, chunkId: Long = Random.nextLong()): List<ByteArray> {
+        fun split(data: ByteArray, chunkId: Long = secureRandom.nextLong()): List<ByteArray> {
             if (data.isEmpty()) return listOf(MuseNoiseFrame(chunkId, 0, 1, ByteArray(0)).encode())
             val total = (data.size + MAX_CHUNK_PAYLOAD - 1) / MAX_CHUNK_PAYLOAD
             if (total > MAX_TOTAL_CHUNKS) throw MuseNoiseException.PayloadTooLarge(data.size)

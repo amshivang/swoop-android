@@ -165,8 +165,13 @@ class PlanExecutor(
         // A splash or chooser can replace the first matching window during the transition.
         val until = clock.nowMs() + timeout
         while (true) {
-            waitFor((until - clock.nowMs()).coerceAtLeast(0)) { it.packageName?.let(matches) == true }
-                ?: throw Stop(failure)
+            val pollUntil = clock.nowMs() + minOf((until - clock.nowMs()).coerceAtLeast(0), remaining())
+            while (true) {
+                check()
+                if (phone.activePackage()?.let(matches) == true) break
+                if (clock.nowMs() >= pollUntil) throw Stop(failure)
+                clock.sleep(tuning.pollMs)
+            }
             Settle.waitForQuiet(phone, clock, start, verified = true)
             check()
             if (snapshot()?.packageName?.let(matches) == true) return

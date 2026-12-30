@@ -78,8 +78,8 @@ internal class ScreenCommands(
     }
 
     /** A screenshot while any window of a blocked app is on screen is never taken. */
-    private suspend fun shot(side: Int, quality: Double): Screenshot =
-        if (owner().blocksAny(phone.visiblePackages())) Screenshot.Unavailable("blocked_app") else phone.screenshot(side, quality)
+    private suspend fun shot(side: Int, quality: Double, maxBytes: Int = Int.MAX_VALUE): Screenshot =
+        if (owner().blocksAny(phone.visiblePackages())) Screenshot.Unavailable("blocked_app") else phone.screenshot(side, quality, maxBytes)
 
     /** Lower quality, then a smaller side, until the inline JPEG fits Muse's control budget. */
     private suspend fun fittedShot(quality: Double): Screenshot {
@@ -88,7 +88,7 @@ internal class ScreenCommands(
             (FALLBACK_SIDE to FALLBACK_QUALITIES.last())
         var last: Screenshot = Screenshot.Unavailable("failed")
         for ((side, q) in tries) {
-            last = shot(side, q)
+            last = shot(side, q, INLINE_JPEG_BUDGET)
             if (last !is Screenshot.Jpeg || last.bytes.size <= INLINE_JPEG_BUDGET) return last
         }
         return last

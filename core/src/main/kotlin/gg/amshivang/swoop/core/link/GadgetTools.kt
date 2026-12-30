@@ -26,8 +26,8 @@ object GadgetTools {
             optional = { param("quality", "number", "JPEG quality 0.3-0.85 (default 0.65).") })
         tool("phone.screen",
             "Read the screen size in dp and its texts from the accessibility tree: x, y is each text's centre to tap, w, h its size; " +
-                "entries may add editable, focused, checked, selected, hint or password. Use include_image=false, upload=false for text. " +
-                "Only request a JPEG for icons or images.", 30000,
+                "entries may add editable, focused, checked, selected, hint, password, clickable or enabled (false when disabled). " +
+                "Use include_image=false, upload=false for text. Only request a JPEG for icons or images.", 30000,
             optional = {
                 param("include_image", "boolean", "Include jpeg-base64 in payload (default true). Android 11 or later; otherwise image_unavailable says why.")
                 param("upload", "boolean", "Also upload JPEG to $SCREEN_UPLOAD_PATH (default true).")

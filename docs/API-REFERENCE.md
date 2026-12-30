@@ -67,7 +67,8 @@ until it does (at most about 190 KB). Android 11 or later.
 
 ### `phone.tap` (45 s)
 
-Params: `x`, `y` (dp) or `label` (+ `index`, default 0); `double`; `long_press_ms` (100–2000); `wait_s` (0.1–5,
+Params: `x`, `y` (dp) or `label` (+ `index`, default 0); `double`; `long_press_ms` (100–2000; values `< 100`
+fall back to `double` if true, else a single tap); `wait_s` (0.1–5,
 fixed wait instead of settling). Label taps check for a direct native clickable control or walk up to 4
 ancestors for an enabled clickable/long-clickable target (skipping scrollable/WebView root containers) to send
 `click_action`, else fall back to a `dispatchGesture` tap (90 ms stroke; double = two strokes 100 ms apart;
@@ -91,8 +92,10 @@ with `paste` or `ime`, and if neither works the error asks to retype the whole p
 ### `phone.key` (15 s)
 
 Param: `key`. Names: `enter`/`return`, `backspace`/`delete`, `tab`, `space`, `up`/`down`/`left`/`right`,
-`ctrl+a`/`ctrl+c`/`ctrl+x`/`ctrl+v` (`cmd+` too), `esc`/`back`, `home`, `recents`, `notifications`,
-`quick_settings`, `power`, `lock`, `screenshot`. Payload: `key`, `via` + action result. Others fail with
+`ctrl+a`/`ctrl+c`/`ctrl+x`/`ctrl+v` (`cmd+` too), `esc`/`escape`/`back`, `home`/`cmd+h`,
+`recents`/`app_switcher`, `notifications`, `quick_settings`, `power`, `lock`, `screenshot`.
+Modifier aliases (case-insensitive, trimmed around `+`): `command`, `meta`, and `⌘` normalize to `cmd`;
+`control` and `ctl` normalize to `ctrl`. Payload: `key`, `via` + action result. Others fail with
 `unsupported key on Android: <key>` and the list of names.
 
 ### `phone.swipe` (30 s)
@@ -107,7 +110,8 @@ No params. `phone.home` adds `outcome` (`verified` or `not_verified`) and `reaso
 ### `phone.open` (45 s)
 
 Param: `name` (launcher label as shown on this phone, or package name). Payload: `opened`, `package`, `outcome`,
-`reason` + action result. Errors: `could not open <name>: appNotFound` with up to 5 similar app names;
+`reason` + action result. Errors: `could not open <name>: appNotFound` with up to 5 similar app names (and, for ASCII-only `<name>`,
+the hint `. Use the name shown under the app's icon on this phone, or its package name.`);
 `could not open <name>: appNotOpened` when the app did not come to the front within 8 s.
 
 ### `phone.run` (120 s)

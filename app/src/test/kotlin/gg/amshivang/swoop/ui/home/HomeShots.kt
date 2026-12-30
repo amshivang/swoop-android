@@ -36,17 +36,20 @@ class HomeShots {
         var stopped = false
         compose.shoot("home") {
             HomePanel(
-                HomeModel.of(ready),
+                HomeModel.of(ready.copy(stepsLeft = 1)),
                 null,
                 {},
                 {},
                 { taps++ },
-                toggle = { hidden = true },
+                setResident = { hidden = !it },
                 quit = { stopped = true },
             )
         }
         compose.onNodeWithText("Swoop").assertIsDisplayed()
-        compose.onAllNodesWithText("Ready").assertCountEquals(2)
+        compose.onAllNodesWithText("Ready").assertCountEquals(0)
+        compose.onNodeWithText("muse").assertDoesNotExist()
+        compose.onNodeWithText("Diagnostics & Privacy").assertDoesNotExist()
+        compose.onNodeWithText("Optional setup remaining", substring = true).assertDoesNotExist()
         compose.onAllNodesWithText("Ready to talk")[0].assertIsDisplayed()
         compose.onNodeWithText("Talk").performClick()
         assertEquals(1, taps)

@@ -122,16 +122,20 @@ class GadgetSession(
         onFrame: (MuseServiceFrame) -> Unit,
     ): Long? {
         val t = transport ?: return null
+        var streamId = 0L
         return try {
             sendLock.withLock {
                 val opened = t.encryptHttpRequest(method, path, body, service, headers)
-                sideStreams.listen(opened.streamId, onFrame)
+                streamId = opened.streamId
+                sideStreams.listen(streamId, onFrame)
                 opened.frames.forEach { socket.send(it) }
-                opened.streamId
+                streamId
             }
         } catch (e: CancellationException) {
+            if (streamId != 0L) sideStreams.forget(streamId)
             throw e
         } catch (e: Exception) {
+            if (streamId != 0L) sideStreams.forget(streamId)
             null
         }
     }

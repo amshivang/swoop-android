@@ -20,7 +20,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 class Screenshotter(private val service: AccessibilityService) {
     private val executor = Dispatchers.IO.asExecutor()
 
-    suspend fun jpeg(maxSide: Int, quality: Double): Screenshot {
+    suspend fun jpeg(maxSide: Int, quality: Double, maxBytes: Int = Int.MAX_VALUE): Screenshot {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return Screenshot.Unavailable("api_level")
         var shot = take()
         // The system allows about three screenshots a second.
@@ -29,7 +29,7 @@ class Screenshotter(private val service: AccessibilityService) {
             shot = take()
         }
         return when (shot) {
-            is Shot.Taken -> encode(shot.bitmap, maxSide, quality)
+            is Shot.Taken -> encode(shot.bitmap, maxSide, quality, maxBytes)
             is Shot.Failed -> Screenshot.Unavailable(reason(shot.code))
         }
     }
@@ -65,21 +65,37 @@ class Screenshotter(private val service: AccessibilityService) {
         })
     }
 
-    private fun encode(bitmap: Bitmap, maxSide: Int, quality: Double): Screenshot {
-        var scaled: Bitmap? = null
+    private fun encode(bitmap: Bitmap, maxSide: Int, quality: Double, maxBytes: Int): Screenshot {
+        val scaled = mutableMapOf<Int, Bitmap>()
+        val candidates = if (maxBytes < Int.MAX_VALUE) {
+            listOf(maxSide to quality) +
+                FALLBACK_QUALITIES.filter { it < quality }.map { maxSide to it } +
+                (minOf(maxSide, FALLBACK_SIDE) to FALLBACK_QUALITIES.last())
+        } else {
+            listOf(maxSide to quality)
+        }
         return try {
-            val scale = minOf(1.0, maxSide.toDouble() / maxOf(bitmap.width, bitmap.height))
-            val target = if (scale < 1.0) {
-                Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
-                    .also { scaled = it }
-            } else {
-                bitmap
+            var last: Screenshot.Jpeg? = null
+            for ((side, q) in candidates.distinct()) {
+                val scale = minOf(1.0, side.toDouble() / maxOf(bitmap.width, bitmap.height))
+                val target = if (scale < 1.0) {
+                    scaled.getOrPut(side) {
+                        val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
+                        val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
+                        Bitmap.createScaledBitmap(bitmap, w, h, true)
+                    }
+                } else {
+                    bitmap
+                }
+                val out = ByteArrayOutputStream()
+                target.compress(Bitmap.CompressFormat.JPEG, (q * 100).toInt().coerceIn(1, 100), out)
+                val jpeg = Screenshot.Jpeg(out.toByteArray(), target.width, target.height)
+                last = jpeg
+                if (jpeg.bytes.size <= maxBytes) return jpeg
             }
-            val out = ByteArrayOutputStream()
-            target.compress(Bitmap.CompressFormat.JPEG, (quality * 100).toInt().coerceIn(1, 100), out)
-            Screenshot.Jpeg(out.toByteArray(), target.width, target.height)
+            last ?: Screenshot.Unavailable("failed")
         } finally {
-            scaled?.let { if (it !== bitmap) it.recycle() }
+            scaled.values.forEach { if (it !== bitmap) it.recycle() }
             bitmap.recycle()
         }
     }
@@ -94,5 +110,7 @@ class Screenshotter(private val service: AccessibilityService) {
         const val RETRY_MS = 400L
         /** `ERROR_TAKE_SCREENSHOT_SECURE_WINDOW` (Android 14); a FLAG_SECURE window refuses screenshots. */
         const val SECURE_WINDOW = 6
+        val FALLBACK_QUALITIES = listOf(0.5, 0.35)
+        const val FALLBACK_SIDE = 512
     }
 }

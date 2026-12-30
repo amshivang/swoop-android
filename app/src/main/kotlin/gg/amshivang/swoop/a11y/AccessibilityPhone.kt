@@ -102,10 +102,12 @@ class AccessibilityPhone(context: Context) : PhoneActions {
     override suspend fun launch(app: LauncherApp): Boolean = AppLauncher(service ?: return false).launch(app)
     override fun homePackages(): Set<String> = launcher.homePackages()
 
-    override suspend fun screenshot(maxSide: Int, quality: Double): Screenshot {
+    override suspend fun screenshot(maxSide: Int, quality: Double): Screenshot = screenshot(maxSide, quality, Int.MAX_VALUE)
+
+    override suspend fun screenshot(maxSide: Int, quality: Double, maxBytes: Int): Screenshot {
         val s = service ?: return Screenshot.Unavailable("accessibility_off")
         val shooter = screenshotter?.takeIf { it.first === s }?.second ?: Screenshotter(s).also { screenshotter = s to it }
-        return shooter.jpeg(maxSide, quality)
+        return shooter.jpeg(maxSide, quality, maxBytes)
     }
 
     override suspend fun focusedField(): TextField? = service?.let { TextEntry(it).focused() }
