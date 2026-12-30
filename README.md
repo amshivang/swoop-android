@@ -72,8 +72,6 @@ Treat pairing QR codes and JSON payloads as account credentials. Do not share th
 
 ## Swoop Muse Pair (Windows)
 
-`Swoop-Muse-Pair.exe` is an English, Meta-styled build of the Windows Muse Pair helper made for pairing Swoop Android over Bluetooth LE. The original `MuseEarthPair.exe` ships with a Japanese UI and a MuseEarth option; this build translates the UI to English, removes the MuseEarth option and prompt line, and keeps the pairing flow focused directly on MuseDive/Swoop.
-
 ### What it does
 
 - Takes your free Muse SDK token (`mgst_...`) from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens)
