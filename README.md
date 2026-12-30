@@ -93,7 +93,7 @@ certutil -hashfile Swoop-Muse-Pair.exe SHA256
 Expected SHA-256 for `Swoop-Muse-Pair.exe`:
 
 ```sh
-35d2021dce0a0555062c30d26cbd584b163b4282da7efe68d4d3bc34a68bf9ec
+6debb4e2144c186539bf4fb78cf8632c674697c64fb655b4f2c200282855fff3
 ```
 
 ### Windows warnings when running it
