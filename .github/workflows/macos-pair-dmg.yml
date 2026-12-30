@@ -1,0 +1,50 @@
+name: Build Swoop Muse Pair (macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "macos-pair/**"
+      - ".github/workflows/macos-pair-dmg.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-dmg:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile universal binary
+        run: |
+          mkdir -p build/arm64 build/x86_64
+          SRCS="macos-pair/Sources/PairingCrypto.swift macos-pair/Sources/BleAdvertiser.swift macos-pair/Sources/QrExporter.swift macos-pair/Sources/SwoopPairApp.swift"
+          swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx13.0 $SRCS -o build/arm64/SwoopMusePair
+          swiftc -swift-version 5 -parse-as-library -O -target x86_64-apple-macosx13.0 $SRCS -o build/x86_64/SwoopMusePair
+          lipo -create build/arm64/SwoopMusePair build/x86_64/SwoopMusePair -output build/SwoopMusePair
+          file build/SwoopMusePair
+
+      - name: Assemble app bundle and DMG
+        run: |
+          APP="build/Swoop Muse Pair.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp macos-pair/Info.plist "$APP/Contents/Info.plist"
+          cp build/SwoopMusePair "$APP/Contents/MacOS/SwoopMusePair"
+          chmod +x "$APP/Contents/MacOS/SwoopMusePair"
+          codesign --force --deep --sign - "$APP"
+          mkdir -p build/dmg_stage
+          cp -R "$APP" build/dmg_stage/
+          ln -s /Applications build/dmg_stage/Applications
+          hdiutil create -volname "Swoop Muse Pair" -srcfolder build/dmg_stage -ov -format UDZO build/Swoop-Pair-macOS.dmg
+          shasum -a 256 build/Swoop-Pair-macOS.dmg | tee build/Swoop-Pair-macOS.dmg.sha256
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swoop-Pair-macOS
+          path: |
+            build/Swoop-Pair-macOS.dmg
+            build/Swoop-Pair-macOS.dmg.sha256
